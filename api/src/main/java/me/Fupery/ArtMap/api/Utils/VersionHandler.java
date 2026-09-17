@@ -26,7 +26,10 @@ public class VersionHandler {
     }
 
     public static BukkitVersion checkVersion() {
-        Version version = Version.getBukkitVersion();
+        return checkVersion(Version.getBukkitVersion());
+    }
+
+    public static BukkitVersion checkVersion(Version version) {
         if (version.isLessThan(1, 14)) return BukkitVersion.v1_13;
         else if (version.isLessThan(1, 15)) return BukkitVersion.v1_14;
         else if (version.isLessThan(1, 16)) return BukkitVersion.v1_15;

@@ -17,7 +17,7 @@ public class Palette_1_18 implements Palette {
 	public final ArtDye
 
 			VOID  				= new BasicDye(Lang.DYE_VOID.get(), "VOID", 0, ChatColor.DARK_GREEN, Material.ENDER_EYE),
-	        GRASS 				= new BasicDye(Lang.DYE_GRASS.get(), "GRASS", 1, ChatColor.DARK_GREEN, Material.GRASS),
+	        GRASS 				= new BasicDye(Lang.DYE_GRASS.get(), "GRASS", 1, ChatColor.DARK_GREEN, material("GRASS", "SHORT_GRASS")),
 			CREAM 				= new BasicDye(Lang.DYE_CREAM.get(), "CREAM", 2, ChatColor.GOLD, Material.PUMPKIN_SEEDS),
 	        LIGHT_GRAY 			= new BasicDye(Lang.DYE_LIGHT_GRAY.get(), "LIGHT_GRAY", 3, ChatColor.GRAY, Material.COBWEB),															
 	        RED 				= new BasicDye(Lang.DYE_RED.get(), "RED", 4, ChatColor.RED, Material.RED_DYE),
@@ -142,6 +142,16 @@ public class Palette_1_18 implements Palette {
 	@Override
 	public ArtDye getDefaultColour() {
 		return WHITE;
+	}
+
+	private Material material(String... names) {
+		for (String name : names) {
+			Material material = Material.matchMaterial(name);
+			if (material != null) {
+				return material;
+			}
+		}
+		return Material.BEDROCK;
 	}
 
 }

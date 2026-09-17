@@ -26,8 +26,10 @@ import me.Fupery.ArtMap.IO.MapArt;
 import me.Fupery.ArtMap.IO.TitleFilter;
 import me.Fupery.ArtMap.IO.Database.Map;
 import me.Fupery.ArtMap.IO.Protocol.In.Packet.ArtistPacket;
+import me.Fupery.ArtMap.IO.Protocol.In.PacketReceiver;
 import me.Fupery.ArtMap.IO.Protocol.In.Packet.ArtistPacket.PacketInteract.InteractType;
 import me.Fupery.ArtMap.IO.Protocol.In.Packet.PacketType;
+import me.Fupery.ArtMap.IO.Protocol.ProtocolHandler;
 import me.Fupery.ArtMap.Painting.Brush.BrushAction;
 import me.Fupery.ArtMap.Recipe.ArtMaterial;
 import me.Fupery.ArtMap.Utils.ItemUtils;
@@ -162,7 +164,10 @@ public class ArtistHandler implements IArtistHandler {
 			return;
 		artists.remove(player.getUniqueId());
 		session.end(player);
-		ArtMap.instance().getProtocolManager().getPacketReceiver().uninjectPlayer(player);
+		PacketReceiver packetReceiver = getPacketReceiver();
+		if (packetReceiver != null) {
+			packetReceiver.uninjectPlayer(player);
+		}
 	}
 
 	public ArtSession getCurrentSession(Player player) {
@@ -189,6 +194,14 @@ public class ArtistHandler implements IArtistHandler {
 
 	public void stop() {
 		clearPlayers();
-		ArtMap.instance().getProtocolManager().getPacketReceiver().close();
+		PacketReceiver packetReceiver = getPacketReceiver();
+		if (packetReceiver != null) {
+			packetReceiver.close();
+		}
+	}
+
+	private PacketReceiver getPacketReceiver() {
+		ProtocolHandler protocolHandler = ArtMap.instance() == null ? null : ArtMap.instance().getProtocolManager();
+		return protocolHandler == null ? null : protocolHandler.getPacketReceiver();
 	}
 }

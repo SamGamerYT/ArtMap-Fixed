@@ -1,5 +1,11 @@
 # Changelog
 
+## Release 3.9.27
+
+* Fix startup on modern Paper/Purpur version reporting, including Purpur 26.2 build metadata.
+* Make plugin shutdown safe after incomplete startup.
+* Remove duplicate English language keys that caused YAML duplicate-key warnings.
+
 ## Release 3.9.9
 
 * Fix - fix anvil gui for 1.19.3 (cc47661)

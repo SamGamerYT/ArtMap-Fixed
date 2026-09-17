@@ -10,6 +10,7 @@ import org.junit.Test;
 import org.junit.rules.ExpectedException;
 
 import me.Fupery.ArtMap.api.Utils.VersionHandler;
+import me.Fupery.ArtMap.api.Utils.Version;
 import me.Fupery.ArtMap.api.Utils.VersionHandler.BukkitVersion;
 import me.Fupery.ArtMap.mocks.MockUtil;
 
@@ -82,6 +83,13 @@ public class VersionHandlerTest {
         Assert.assertTrue("Should equal to 1.20.2 :: " + version.toString(), version.isEqualTo(BukkitVersion.v1_20_2));
         Assert.assertTrue("Should less than or equal to 1.18", version.isLessOrEqualTo(BukkitVersion.v1_20_2));
         //Assert.assertTrue("Should be less than to 1.15", version.isLessThan(BukkitVersion.v1_15));
+    }
+
+    @Test
+    public void test_purpur_26_2_uses_latest_compatibility_bucket() {
+        Version version = Version.getBukkitVersion("git-Purpur-2633 (MC: 1.21.11)");
+        Assert.assertTrue("Purpur 26.2 should resolve to its Minecraft version but was " + version, version.isEqualTo(1, 21, 11));
+        Assert.assertTrue(VersionHandler.checkVersion(version).isEqualTo(BukkitVersion.v1_20_2));
     }
 
 }

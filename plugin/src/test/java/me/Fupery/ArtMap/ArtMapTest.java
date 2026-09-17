@@ -13,6 +13,7 @@ import org.bukkit.plugin.InvalidDescriptionException;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.java.JavaPluginLoader;
 import org.junit.Assert;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -27,16 +28,19 @@ public class ArtMapTest {
     @Before
     public void setup() throws Exception {
         this.mocks = new MockUtil();
-        this.mocks.mockServer("1.14.4");
-
         MockBukkit.mock();
         MockBukkit.load(ArtMap.class);
+    }
+
+    @After
+    public void teardown() {
+        MockBukkit.unmock();
     }
 
     @Test
     public void testArtMapPlugin() throws FileNotFoundException, InvalidDescriptionException {
         //Bukkit Server Mock
-        Server mockServer = this.mocks.getMockServer();
+        Server mockServer = MockBukkit.getMock();
 
         @SuppressWarnings( "deprecation" )
         JavaPluginLoader loader = new JavaPluginLoader(mockServer);
@@ -56,6 +60,23 @@ public class ArtMapTest {
         Assert.assertNotNull("Artmap instnace null!",artmap);
         artmap.onEnable();
         Assert.assertNotNull("Artmap failed to enable.",ArtMap.instance());
+    }
+
+    @Test
+    public void testDisableBeforeManagersInitializeDoesNotThrow() throws FileNotFoundException, InvalidDescriptionException {
+        Server mockServer = MockBukkit.getMock();
+
+        @SuppressWarnings( "deprecation" )
+        JavaPluginLoader loader = new JavaPluginLoader(mockServer);
+
+        File pluginYml = new File(getClass().getResource("/plugin.yml").getPath());
+        PluginDescriptionFile desc = new PluginDescriptionFile(new FileInputStream(pluginYml));
+        File datafolder = new File("./target/plugins/Artmap-partial/");
+        datafolder.mkdirs();
+
+        ArtMap artmap = new ArtMap(loader, desc, datafolder, null);
+        artmap.onDisable();
+        Assert.assertNull("Artmap instance should be cleared.", ArtMap.instance());
     }
 
     //Test artwork recycle does not delete map that is a completed artwork

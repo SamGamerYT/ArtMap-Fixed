@@ -205,14 +205,42 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 
 	@Override
 	public void onDisable() {
-		previewManager.endAllPreviews();
-		artistHandler.stop();
-		menuHandler.closeAll();
-		eventManager.unregisterAll();
-		database.close();
-//        recipeLoader.unloadRecipes();
-		reloadConfig();
-		pluginInstance = null;
+		try {
+			closeSafely("previews", () -> {
+				if (previewManager != null) previewManager.endAllPreviews();
+			});
+			previewManager = null;
+
+			closeSafely("artists", () -> {
+				if (artistHandler != null) artistHandler.stop();
+			});
+			artistHandler = null;
+
+			closeSafely("menus", () -> {
+				if (menuHandler != null) menuHandler.closeAll();
+			});
+			menuHandler = null;
+
+			closeSafely("events", () -> {
+				if (eventManager != null) eventManager.unregisterAll();
+			});
+			eventManager = null;
+
+			closeSafely("database", () -> {
+				if (database != null) database.close();
+			});
+			database = null;
+		} finally {
+			pluginInstance = null;
+		}
+	}
+
+	private void closeSafely(String target, Runnable closeAction) {
+		try {
+			closeAction.run();
+		} catch (RuntimeException exception) {
+			getLogger().log(Level.SEVERE, "Error cleaning up ArtMap " + target + ".", exception);
+		}
 	}
 
 	private boolean checkIfDatabaseUpgradeNeeded() {

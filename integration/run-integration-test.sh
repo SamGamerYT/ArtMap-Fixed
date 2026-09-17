@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Integration test for ArtMap plugin.
 #
-# Starts a Paper Minecraft server in Docker, installs the built ArtMap JAR plus
+# Starts a Paper/Purpur Minecraft server in Docker, installs the built ArtMap JAR plus
 # its required dependency (ProtocolLib), waits for the server to finish loading,
 # and verifies the plugin enabled successfully.
 #
@@ -9,8 +9,11 @@
 # It also works locally when Docker is available.
 #
 # Environment variables (all optional – defaults are shown):
-#   MC_VERSION           Minecraft / Paper version  (default: 1.21.1)
+#   SERVER_TYPE          PAPER or PURPUR            (default: PAPER)
+#   MC_VERSION           Minecraft/server version   (default: 1.21.11)
 #   PROTOCOLLIB_VERSION  ProtocolLib release tag     (default: 5.3.0)
+#   PROTOCOLLIB_URL      Direct ProtocolLib URL      (default: GitHub release URL)
+#   SERVER_IMAGE         itzg server Docker image    (default: itzg/minecraft-server:java21)
 #   TIMEOUT              Seconds to wait for server  (default: 600)
 #   CI_JOB_ID            Set automatically by GitLab; used to make container /
 #                        volume names unique so parallel jobs don't collide.
@@ -26,7 +29,9 @@ set -euo pipefail
 # Configuration
 # ──────────────────────────────────────────────────────────────────────────────
 MC_VERSION="${MC_VERSION:-1.21.11}"
+SERVER_TYPE="${SERVER_TYPE:-PAPER}"
 PROTOCOLLIB_VERSION="${PROTOCOLLIB_VERSION:-dev-build}"
+SERVER_IMAGE="${SERVER_IMAGE:-itzg/minecraft-server:java21}"
 TIMEOUT="${TIMEOUT:-600}"
 
 # Unique suffix so parallel CI jobs don't collide on resource names.
@@ -36,9 +41,9 @@ CONTAINER_NAME="artmap-server-${JOB_SUFFIX}"
 COPY_HELPER="artmap-copy-${JOB_SUFFIX}"
 VOLUME_NAME="artmap-plugins-${JOB_SUFFIX}"
 
-LOG_FILE="integration/server.log"
+LOG_FILE="integration/server-${SERVER_TYPE}-${MC_VERSION}.log"
 
-PROTOCOLLIB_URL="https://github.com/dmulloy2/ProtocolLib/releases/download/${PROTOCOLLIB_VERSION}/ProtocolLib.jar"
+PROTOCOLLIB_URL="${PROTOCOLLIB_URL:-https://github.com/dmulloy2/ProtocolLib/releases/download/${PROTOCOLLIB_VERSION}/ProtocolLib.jar}"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Cleanup – always runs on exit (success or failure)
@@ -82,6 +87,10 @@ echo "Using JAR: $JAR"
 echo ""
 echo "--- Docker info ---"
 docker info
+echo "Server type: ${SERVER_TYPE}"
+echo "Minecraft/server version: ${MC_VERSION}"
+echo "Server image: ${SERVER_IMAGE}"
+echo "ProtocolLib source: ${PROTOCOLLIB_URL}"
 
 echo ""
 echo "--- Setting up plugin volume ---"
@@ -105,20 +114,20 @@ docker rm "$COPY_HELPER"
 echo "ArtMap JAR copied."
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Start the Paper Minecraft server
+# Start the Minecraft server
 # ──────────────────────────────────────────────────────────────────────────────
 echo ""
-echo "--- Starting Paper ${MC_VERSION} server ---"
+echo "--- Starting ${SERVER_TYPE} ${MC_VERSION} server ---"
 docker run -d \
     --name "$CONTAINER_NAME" \
     -e EULA=TRUE \
-    -e TYPE=PAPER \
+    -e TYPE="$SERVER_TYPE" \
     -e VERSION="$MC_VERSION" \
     -e MEMORY=1G \
     -e ONLINE_MODE=FALSE \
     -e ENABLE_RCON=FALSE \
     -v "${VOLUME_NAME}:/plugins" \
-    itzg/minecraft-server
+    "$SERVER_IMAGE"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Poll the container logs until the server finishes loading or the timeout fires.
@@ -151,6 +160,16 @@ while true; do
     # Plugin JAR rejected at load time
     if echo "$LOGS" | grep -q "Could not load 'plugins/ArtMap.jar'"; then
         RESULT="plugin_load_error"
+        break
+    fi
+
+    if echo "$LOGS" | grep -q "NumberFormatException"; then
+        RESULT="version_parse_error"
+        break
+    fi
+
+    if echo "$LOGS" | grep -q "duplicate keys found"; then
+        RESULT="duplicate_lang_keys"
         break
     fi
 
@@ -190,7 +209,7 @@ echo ""
 
 case "$RESULT" in
     success)
-        echo "PASS: ArtMap loaded and enabled successfully on Paper ${MC_VERSION}."
+        echo "PASS: ArtMap loaded and enabled successfully on ${SERVER_TYPE} ${MC_VERSION}."
         exit 0
         ;;
     plugin_disabled)
@@ -207,6 +226,18 @@ case "$RESULT" in
         ;;
     plugin_load_error)
         echo "FAIL: ArtMap JAR could not be loaded by the server."
+        echo "      Check ${LOG_FILE} for the cause."
+        cat "$LOG_FILE"
+        exit 1
+        ;;
+    version_parse_error)
+        echo "FAIL: ArtMap hit a version parsing NumberFormatException."
+        echo "      Check ${LOG_FILE} for the cause."
+        cat "$LOG_FILE"
+        exit 1
+        ;;
+    duplicate_lang_keys)
+        echo "FAIL: English language file emitted duplicate key warnings."
         echo "      Check ${LOG_FILE} for the cause."
         cat "$LOG_FILE"
         exit 1

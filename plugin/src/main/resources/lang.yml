@@ -315,5 +315,3 @@ ILLEGAL_EXPRESSIONS:
   - "\\b(w+(\\W|\\d|_)*h+(\\W|\\d|_)*o+(\\W|\\d|_)*r+(\\W|\\d|_)*e+(\\W|\\d|_)*)"
   - "\\b(s+(\\W|\\d|_)*l+(\\W|\\d|_)*u+(\\W|\\d|_)*t+(\\W|\\d|_)*)"
   - "\\b(f+(\\W|\\d|_)*a+(\\W|\\d|_)*g+(\\W|\\d|_)*g+(\\W|\\d|_)*o+(\\W|\\d|_)*t+(\\W|\\d|_)*)"
-RECIPE_PLAYER_MAP_COPY: Right click to get item.  Will use one empty map!
-RECIPE_PLAYER_MAP_COPY_MISSING: You do not have an empty map to create a copy!

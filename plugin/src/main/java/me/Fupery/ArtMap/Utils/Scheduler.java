@@ -71,7 +71,10 @@ public class Scheduler {
                 while (!future.isReady()) {
                     try {
                         future.getLock().wait();
-                    } catch (InterruptedException ignored) {
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        ArtMap.instance().getLogger().log(Level.SEVERE, "Interrupted waiting for sync call.", e);
+                        return null;
                     }
                 }
             }
@@ -138,8 +141,10 @@ public class Scheduler {
                         reference.set(callable.call());
                     } catch (Exception e) {
                         ArtMap.instance().getLogger().log(Level.SEVERE,"Error in sync call!",e);
+                    } finally {
+                        isReady.set(true);
+                        lock.notifyAll();
                     }
-                    lock.notifyAll();
                 }
             });
         }

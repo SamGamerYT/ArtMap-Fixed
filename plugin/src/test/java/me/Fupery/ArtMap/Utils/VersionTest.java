@@ -64,6 +64,33 @@ public class VersionTest {
     }
 
     @Test
+    public void test_modern_bukkit_versions_parse() {
+        Assert.assertTrue(Version.getBukkitVersion("1.20.2-R0.1-SNAPSHOT").isEqualTo(1, 20, 2));
+        Assert.assertTrue(Version.getBukkitVersion("1.21.11-R0.1-SNAPSHOT").isEqualTo(1, 21, 11));
+    }
+
+    @Test
+    public void test_purpur_build_metadata_is_ignored() {
+        Assert.assertTrue(Version.getBukkitVersion("26.2.build.2633-stable").isEqualTo(26, 2));
+        Assert.assertTrue(Version.getBukkitVersion("26.2.build.2617-stable").isEqualTo(26, 2));
+        Assert.assertTrue(Version.getBukkitVersion("26.2.local-SNAPSHOT").isEqualTo(26, 2));
+    }
+
+    @Test
+    public void test_labeled_minecraft_version_is_preferred_from_implementation_string() {
+        Assert.assertTrue(Version.getBukkitVersion("git-Purpur-2633 (MC: 1.21.11)").isEqualTo(1, 21, 11));
+        Assert.assertTrue(Version.getBukkitVersion("Purpur version 26.2 build 2633 Minecraft version: 1.21.11").isEqualTo(1, 21, 11));
+    }
+
+    @Test
+    public void test_unexpected_version_strings_fail_safely() {
+        Assert.assertTrue(Version.getBukkitVersion(null).isEqualTo(0));
+        Assert.assertTrue(Version.getBukkitVersion("").isEqualTo(0));
+        Assert.assertTrue(Version.getBukkitVersion("purpur-api-26.2.build.2633-stable.jar").isEqualTo(0));
+        Assert.assertTrue(Version.getBukkitVersion("1.999999999999999999999999-R0.1-SNAPSHOT").isEqualTo(1));
+    }
+
+    @Test
     public void test_equalTo() {
         Version version = Version.getBukkitVersion("1.14.2-R0.1-SNAPSHOT");
         Version version2 = Version.getBukkitVersion("1.14.2-R0.1-SNAPSHOT");
