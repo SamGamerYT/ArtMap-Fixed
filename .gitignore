@@ -8,7 +8,17 @@ target/*
 *.iml
 .m2/
 integration/server.log
+integration/Art.db
+integration/run.log
+# Local dev server state (world, downloaded Paper jar, plugin data) created by
+# docker-compose.yml / the local loop in integration/README.md -- hundreds of MB.
+integration/server-data/
+integration/bot/node_modules/
+integration/bot/package-lock.json
 *.DS_STORE
+.claude
+proxmox_mcp.log
+FOLIA_SUPPORT.md
 
 **/dependency-reduced-pom.xml
 
@@ -18,3 +28,4 @@ license.rtf
 **/.vscode/
 **/.settings/
 .factorypath
+integration/jacoco-it.exec

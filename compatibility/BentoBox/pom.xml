@@ -10,7 +10,7 @@
   <parent>
     <groupId>com.gitlab.blockstack</groupId>
     <artifactId>ArtMap-parent</artifactId>
-    <version>3.9.27</version>
+    <version>3.9.28</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
 
@@ -28,7 +28,7 @@
     <dependency>
 			<groupId>world.bentobox</groupId>
 			<artifactId>bentobox</artifactId>
-			<version>1.24.1</version>
+			<version>2.7.0</version>
 			<scope>provided</scope>
 		</dependency>
   </dependencies>

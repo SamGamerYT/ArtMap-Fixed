@@ -1,18 +1,13 @@
 package me.Fupery.ArtMap.api.Utils;
 
 import java.util.Arrays;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 
-/**
- * Version handles the minor changes between different MC versions.
- * Such as dye and sign renames.
- */
+/** Version handles the minor changes between different MC versions.
+ *  Such as dye and sign renames. */
 public class Version implements Comparable<Version> {
     private static final Pattern LABELED_MINECRAFT_VERSION = Pattern.compile(
             "(?i)\\b(?:MC|Minecraft(?:\\s+version)?)\\s*[:=]\\s*(\\d+(?:\\.\\d+){1,3})\\b");
@@ -20,26 +15,7 @@ public class Version implements Comparable<Version> {
     private final int[] numbers;
 
     public Version(Plugin plugin) {
-        String[] strings = plugin.getDescription().getVersion().split("\\.");
-        
-        int[] numbers = new int[strings.length];
-        for (int i = 0; i < strings.length; i++) {
-            //chop anything like -SNAPSHOT off the version number.
-            String str = strings[i];
-            if(str.contains("-")) {
-                str = str.substring(0, str.indexOf('-'));
-            }
-            //also wierdness like version: "7.0.0;02b731f"
-            if(str.contains(";")) {
-                str = str.substring(0, str.indexOf(';'));
-            }
-            //and this "7.0.4+f7ff984"
-            if(str.contains("+")) {
-                str = str.substring(0, str.indexOf('+'));
-            }
-            numbers[i] = Integer.parseInt(str);
-        }
-        this.numbers = numbers;
+        this.numbers = parseNumbers(plugin.getDescription().getVersion());
     }
 
     public Version(int... numbers) {
@@ -49,7 +25,8 @@ public class Version implements Comparable<Version> {
     public static Version getBukkitVersion() {
         String minecraft = getMinecraftVersion();
         if (minecraft != null && !minecraft.trim().isEmpty()) {
-            return getBukkitVersion(minecraft);
+            Version parsed = getBukkitVersion(minecraft);
+            if (parsed.numbers.length > 0 && parsed.numbers[0] > 0) return parsed;
         }
         return getBukkitVersion(Bukkit.getServer().getBukkitVersion());
     }
@@ -65,41 +42,46 @@ public class Version implements Comparable<Version> {
 
     /**
      * Debug method! Use the no argument method.
-     * Parses a Minecraft/Bukkit version string into numeric components. This is
-     * intentionally tolerant of server build metadata because Bukkit, Paper, and
-     * Purpur do not all report implementation versions in the same format.
-     *
-     * @param bukkit The Bukkit or fallback implementation version string.
+     * @param bukkit The Bukkit version string.
      * @return Version Version specific wrapper.
      */
     public static Version getBukkitVersion(String bukkit) {
-        if (bukkit == null) {
-            return new Version(0);
-        }
-        String baseVersion = findVersionCandidate(bukkit);
-        if (baseVersion == null) return new Version(0);
-
-        String[] parts = baseVersion.split("\\.");
-        List<Integer> verNumbers = new ArrayList<>();
-        for (String part : parts) {
-            if (!part.matches("\\d+")) {
-                break;
-            }
-            try {
-                verNumbers.add(Integer.parseInt(part));
-            } catch (NumberFormatException ignored) {
-                break;
-            }
-        }
-        if (verNumbers.isEmpty()) {
-            return new Version(0);
-        }
-
-        int[] numbers = new int[verNumbers.size()];
-        for (int i = 0; i < verNumbers.size(); i++) {
-            numbers[i] = verNumbers.get(i);
+        String candidate = bukkit == null ? null : findVersionCandidate(bukkit);
+        int[] numbers = parseNumbers(candidate);
+        if (numbers.length == 0) return new Version(0);
+        // A server version is exact: "1.20" is 1.20.0 and must sort below 1.20.2 (prefix compare would not).
+        if (numbers.length > 0 && numbers.length < 3) {
+            numbers = Arrays.copyOf(numbers, 3);
         }
         return new Version(numbers);
+    }
+
+    /** Parse the leading numeric dot-segments of a version string, stopping at the first non-numeric one.
+     *  Handles "1.13.2-R0.1-SNAPSHOT", "7.0.0;02b731f", "7.0.4+f7ff984", bare hashes and "26.1.2.build.72-stable". */
+    private static int[] parseNumbers(String version) {
+        if (version == null || version.trim().isEmpty()) return new int[0];
+        version = version.trim();
+        //chop -R0.1-SNAPSHOT / ;hash / +hash style suffixes off the string
+        for (char sep : new char[] {'-', ';', '+'}) {
+            int idx = version.indexOf(sep);
+            if (idx >= 0) {
+                version = version.substring(0, idx);
+            }
+        }
+        String[] strings = version.split("\\.");
+        int[] numbers = new int[strings.length];
+        int parsed = 0;
+        for (String str : strings) {
+            try {
+                if (!str.matches("\\d+")) break;
+                numbers[parsed] = Integer.parseInt(str);
+                parsed++;
+            } catch (NumberFormatException e) {
+                //non-numeric segment like "build" or a commit hash, stop here
+                break;
+            }
+        }
+        return (parsed == numbers.length) ? numbers : Arrays.copyOf(numbers, parsed);
     }
 
     private static String findVersionCandidate(String version) {
@@ -120,6 +102,8 @@ public class Version implements Comparable<Version> {
 
     @Override
     public int compareTo(Version ver) {
+        // Prefix semantics: the less precise side sets the precision, so 1.14.2 equals 1.14 and
+        // CompatibilityManager can range-check a plugin against a bare major version.
         int len = (ver.numbers.length < numbers.length) ? ver.numbers.length : numbers.length;
         for (int i = 0; i < len; i++) {
             int a = i < numbers.length ? numbers[i] : 0;

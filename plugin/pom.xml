@@ -7,7 +7,7 @@
 	<parent>
 		<groupId>com.gitlab.blockstack</groupId>
 		<artifactId>ArtMap-parent</artifactId>
-		<version>3.9.27</version>
+		<version>3.9.28</version>
 		<relativePath>..</relativePath>
 	</parent>
 	<build>
@@ -28,6 +28,17 @@
 			</resource>
 		</resources>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<version>3.6.0</version>
+				<configuration>
+					<!-- Fresh JVM per test class: Bukkit.setServer() is a one-shot singleton,
+					     so MockBukkit-based tests and MockUtil-based tests cannot share a JVM. -->
+					<forkCount>1</forkCount>
+					<reuseForks>false</reuseForks>
+				</configuration>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-shade-plugin</artifactId>
@@ -65,7 +76,7 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-enforcer-plugin</artifactId>
-				<version>3.6.2</version>
+				<version>3.6.3</version>
 				<executions>
 					<execution>
 						<id>enforce-maven</id>
@@ -85,25 +96,48 @@
 			<plugin>
 			    <groupId>org.apache.maven.plugins</groupId>
 			    <artifactId>maven-compiler-plugin</artifactId>
-			    <version>3.15.0</version>
+			    <version>3.16.0</version>
 			</plugin>
 			<plugin>
 				<groupId>org.jacoco</groupId>
 				<artifactId>jacoco-maven-plugin</artifactId>
-				<version>0.8.14</version>
+				<version>0.8.15</version>
+				<configuration>
+					<!-- Excluded so the figure tracks logic we can get wrong: SoundCompat is a 500-constant enum, and the
+					     rest need NMS, a specific server version, third-party plugins or old DBs. The menus are measured:
+					     the integration feature suite drives them on a live server. -->
+					<excludes>
+						<exclude>me/Fupery/ArtMap/Menu/API/SoundCompat*</exclude>
+						<exclude>me/Fupery/ArtMap/Utils/Reflection*</exclude>
+						<exclude>me/Fupery/ArtMap/Compatibility/CompatibilityManager*</exclude>
+						<exclude>me/Fupery/ArtMap/Compatibility/DenizenCompat*</exclude>
+						<exclude>me/Fupery/ArtMap/Compatibility/iDisguiseCompat*</exclude>
+						<exclude>me/Fupery/ArtMap/Compatibility/VanillaReflectionHandler*</exclude>
+						<exclude>me/Fupery/ArtMap/Compatibility/impl/**</exclude>
+						<exclude>me/Fupery/ArtMap/Compatibility/Dipenizen/**</exclude>
+						<exclude>me/Fupery/ArtMap/IO/Legacy/**</exclude>
+						<exclude>me/Fupery/ArtMap/api/Utils/Reflections*</exclude>
+						<exclude>me/Fupery/DataTables/Test*</exclude>
+					</excludes>
+				</configuration>
 				<executions>
 					<execution>
 						<goals>
 							<goal>prepare-agent</goal>
 						</goals>
 					</execution>
-					<!-- attached to Maven test phase -->
+					<!-- Aggregate so the api module's classes (tested from here) are reported alongside the plugin's. -->
 					<execution>
 						<id>report</id>
 						<phase>test</phase>
 						<goals>
-							<goal>report</goal>
+							<goal>report-aggregate</goal>
 						</goals>
+						<configuration>
+							<skip>${jacoco.report.skip}</skip>
+							<includeCurrentProject>true</includeCurrentProject>
+							<outputDirectory>${project.reporting.outputDirectory}/jacoco</outputDirectory>
+						</configuration>
 					</execution>
 				</executions>
 			</plugin>
@@ -127,12 +161,6 @@
 			<scope>compile</scope>
 		</dependency>
 		<dependency>
-			<groupId>org.yaml</groupId>
-			<artifactId>snakeyaml</artifactId>
-			<version>2.2</version>
-			<scope>test</scope>
-		</dependency>
-		<dependency>
 			<groupId>com.github.seeseemelk</groupId>
 			<artifactId>MockBukkit-v1.21</artifactId>
 			<version>3.133.2</version>
@@ -144,146 +172,157 @@
 			<version>1.14.4-R0.1-SNAPSHOT</version>
 			<scope>provided</scope>
 		</dependency>
+		<!-- Pin a bungeecord-chat new enough for the paper-api 1.21 classes MockBukkit
+		     puts on the test classpath; spigot-api 1.14.4 drags in 1.13-SNAPSHOT which
+		     is missing the hover.content classes and breaks Mockito instrumentation. -->
 		<dependency>
 			<groupId>net.md-5</groupId>
 			<artifactId>bungeecord-chat</artifactId>
-			<version>1.21-R0.1</version>
+			<version>1.21-R0.4</version>
+			<scope>provided</scope>
+		</dependency>
+		<!-- Same story as bungeecord-chat: paper-api 1.21's YamlConfiguration needs a
+		     newer snakeyaml than the 1.23 spigot-api 1.14.4 brings in. -->
+		<dependency>
+			<groupId>org.yaml</groupId>
+			<artifactId>snakeyaml</artifactId>
+			<version>2.7</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>com.google.code.gson</groupId>
 			<artifactId>gson</artifactId>
-			<version>2.13.2</version>
+			<version>2.14.0</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
 			<groupId>net.wesjd</groupId>
     		<artifactId>anvilgui</artifactId>
-    		<version>1.10.12-SNAPSHOT</version>
+    		<version>1.10.13-SNAPSHOT</version>
 			<scope>compile</scope>
 		</dependency>
 		<!--Artmap Spigot/Paper version compatibility-->
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Spigot_1_13</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Spigot_1_14</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Spigot_1_16</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Spigot_1_18</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Spigot_1_20_2</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<!--Artmap plugin compatibility addons-->
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>ASkyBlock</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>BentoBox</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>CMI</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Essentials</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Factions</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>GriefDefender</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>GriefPrevention</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>MarriageMaster</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>PlotSquared4</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>PlotSquared5</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>PlotSquared6</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>PlotSquared7</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>RedProtect</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Residence</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>SabreFactions</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>Towny</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>USkyBlock</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<dependency>
 			<groupId>com.gitlab.blockstack</groupId>
 			<artifactId>WorldGuard</artifactId>
-			<version>3.9.27</version>
+			<version>3.9.28</version>
 		</dependency>
 		<!--  Mojang dependency -->
 		<dependency>
 			<groupId>io.netty</groupId>
 			<artifactId>netty-all</artifactId>
-			<version>4.2.10.Final</version>
+			<version>4.2.18.Final</version>
 			<scope>provided</scope>
 		</dependency>
 		<dependency>
@@ -312,25 +351,19 @@
 			<systemPath>${project.basedir}/dependencies/denizin-1.0.2-SNAPSHOT.jar</systemPath>
   			<scope>system</scope>
 		</dependency>
-		<dependency>
-			<groupId>de.robingrether.idisguise</groupId>
-			<artifactId>idisguise-core</artifactId>
-			<version>5.8.2</version>
-			<systemPath>${project.basedir}/dependencies/idisguise-core-5.8.2.jar</systemPath>
-			<scope>system</scope>
-		</dependency>
 		<!-- Tests -->
 		<!-- Where does this come from in NMS? -->
 		<dependency>
 			<groupId>org.xerial</groupId>
 			<artifactId>sqlite-jdbc</artifactId>
-			<version>3.51.2.0</version>
+			<version>3.53.4.0</version>
 			<scope>test</scope>
 		</dependency>
+		<!-- Version matches the junit-jupiter MockBukkit 3.133.2 ships at runtime scope. -->
 		<dependency>
-			<groupId>junit</groupId>
-			<artifactId>junit</artifactId>
-			<version>4.13.2</version>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter</artifactId>
+			<version>5.14.4</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -342,13 +375,13 @@
 		<dependency>
 			<groupId>org.mockito</groupId>
 			<artifactId>mockito-core</artifactId>
-			<version>5.23.0</version>
+			<version>5.24.0</version>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
 			<groupId>net.bytebuddy</groupId>
 			<artifactId>byte-buddy</artifactId>
-			<version>1.18.5</version>
+			<version>1.18.14-jdk5</version>
 			<scope>test</scope>
 		  </dependency>
 	</dependencies>
@@ -360,4 +393,20 @@
 		<system>gitlab</system>
 		<url>https://gitlab.com/BlockStack/ArtMap/issues</url>
 	</issueManagement>
+
+	<profiles>
+		<!-- See the it-coverage profile in the parent pom. Here: a distinct jar name so the plain jar is still the
+		     one released, and the unit report skipped (its classes are instrumented). The JaCoCo runtime the probes
+		     call is NOT shaded in: Paper closes plugin classloaders before the JVM exits, which breaks the dump-on-exit
+		     hook, so run-integration-test.sh supplies it as a javaagent on the JVM's own classpath instead. -->
+		<profile>
+			<id>it-coverage</id>
+			<properties>
+				<jacoco.report.skip>true</jacoco.report.skip>
+			</properties>
+			<build>
+				<finalName>${project.artifactId}-${project.version}-it</finalName>
+			</build>
+		</profile>
+	</profiles>
 </project>

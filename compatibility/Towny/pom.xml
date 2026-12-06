@@ -9,7 +9,7 @@
   <parent>
     <groupId>com.gitlab.blockstack</groupId>
     <artifactId>ArtMap-parent</artifactId>
-    <version>3.9.27</version>
+    <version>3.9.28</version>
     <relativePath>../../pom.xml</relativePath>
   </parent>
 
@@ -34,7 +34,7 @@
     <dependency>
       <groupId>com.palmergames.bukkit.towny</groupId>
       <artifactId>towny</artifactId>
-      <version>0.102.0.13</version>
+      <version>0.103.2.7</version>
       <scope>provided</scope>
     </dependency>
   </dependencies>

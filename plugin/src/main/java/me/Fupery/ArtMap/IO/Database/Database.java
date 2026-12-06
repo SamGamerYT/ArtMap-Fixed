@@ -29,9 +29,7 @@ import me.Fupery.ArtMap.Easel.Canvas.CanvasCopy;
 import me.Fupery.ArtMap.IO.CompressedMap;
 import me.Fupery.ArtMap.IO.MapArt;
 
-/**
- * Database entry point for interacting with saved artwork.
- */
+/** Database entry point for interacting with saved artwork. */
 public final class Database implements IDatabase {
     private final ArtTable artworks;
     private final MapTable maps;
@@ -292,9 +290,7 @@ public final class Database implements IDatabase {
         }
     }
 
-    /**
-     * Prepare to close the database.
-     */
+    /** Prepare to close the database. */
     @Override
     public void close() {
         this.autosaveTask.cancel();
@@ -395,8 +391,8 @@ public final class Database implements IDatabase {
                 ArtMap.instance().getLogger().log(Level.SEVERE,"Failed deleting corruped map file." ,e);
                 return true;   
             }
-            try {
-                Files.copy(this.getClass().getResourceAsStream("/blank.dat"), dataFile.toPath());
+            try (java.io.InputStream blankDat = this.getClass().getResourceAsStream("/blank.dat")) {
+                Files.copy(blankDat, dataFile.toPath());
                 ArtMap.instance().getLogger().warning("Minecraft map data file reset.  A server restart might be necessary to continue the repair.");
                 return restoreMapData(map, softRepair);
             } catch (IOException e) {

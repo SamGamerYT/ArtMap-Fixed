@@ -18,10 +18,8 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.UUID;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
 
 import com.google.common.io.Files;
 import com.google.gson.GsonBuilder;
@@ -37,6 +35,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFactory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.MapMeta;
 import org.bukkit.inventory.meta.SkullMeta;
@@ -67,19 +66,19 @@ import me.Fupery.ArtMap.Utils.Reflection;
 import me.Fupery.ArtMap.Utils.Scheduler;
 import me.Fupery.ArtMap.Utils.Scheduler.TaskScheduler;
 
-/**
- * Keeping the reused mocks in one place.
- */
+/** Keeping the reused mocks in one place. */
 @SuppressWarnings( "deprecation" )
 public class MockUtil {
     private ArtMap pluginMock; // Mocked plugin
     private ArtMap mockArtmap;
     private Server mockServer;
-    //private BukkitScheduler mockScheduler;
     private PluginManager mockPluginManager;
 
     private static final Map<UUID,Player> mockPlayers = new HashMap<>();
     private static final Map<Integer,Canvas> mockCanvases = new HashMap<>();
+    // Stand-in for the NMS world map storage: map id -> 128x128 colour data.
+    private final Map<Integer,byte[]> worldMapData = new HashMap<>();
+    private final Map<Integer,MapView> mapViews = new HashMap<>();
 
     public MockUtil() {
         //Mock 10 players
@@ -90,6 +89,9 @@ public class MockUtil {
                 Player mockPlayer = mock(Player.class);
                 when(mockPlayer.getName()).thenReturn(name);
                 when(mockPlayer.getUniqueId()).thenReturn(id);
+                // non-null location: ArtSession.end teleports on dismount
+                when(mockPlayer.getLocation()).thenAnswer(inv -> new org.bukkit.Location(null, 0, 64, 0));
+                mockPlayerInventory(mockPlayer);
                 mockPlayers.put(id, mockPlayer);
             }
         }
@@ -103,6 +105,33 @@ public class MockUtil {
         }
         pluginMock = Mockito.mock(ArtMap.class);
     } // Hides constructor
+
+    /** A MapView mock that remembers its renderers, so Map.setRenderer's remove-then-add behaves like the real thing. */
+    private MapView buildMapView(int id) {
+        MapView view = mock(MapView.class);
+        when(view.getId()).thenReturn(id);
+        List<org.bukkit.map.MapRenderer> renderers = new ArrayList<>();
+        when(view.getRenderers()).thenAnswer(i -> new ArrayList<>(renderers));
+        Mockito.doAnswer(i -> { renderers.add(i.getArgument(0)); return null; })
+                .when(view).addRenderer(any(org.bukkit.map.MapRenderer.class));
+        when(view.removeRenderer(any(org.bukkit.map.MapRenderer.class)))
+                .thenAnswer(i -> renderers.remove((org.bukkit.map.MapRenderer) i.getArgument(0)));
+        return view;
+    }
+
+    /** Gives a player mock a working main/off hand so brush and recipe checks can read what is held. */
+    private void mockPlayerInventory(Player player) {
+        PlayerInventory inv = mock(PlayerInventory.class);
+        // lazy AIR: new ItemStack() needs the server, not set yet at mock build time
+        ItemStack[] hands = new ItemStack[2];
+        when(inv.getItemInMainHand()).thenAnswer(i -> hands[0] != null ? hands[0] : (hands[0] = new ItemStack(Material.AIR)));
+        when(inv.getItemInOffHand()).thenAnswer(i -> hands[1] != null ? hands[1] : (hands[1] = new ItemStack(Material.AIR)));
+        Mockito.doAnswer(i -> { hands[0] = i.getArgument(0); return null; })
+                .when(inv).setItemInMainHand(any(ItemStack.class));
+        Mockito.doAnswer(i -> { hands[1] = i.getArgument(0); return null; })
+                .when(inv).setItemInOffHand(any(ItemStack.class));
+        when(player.getInventory()).thenReturn(inv);
+    }
 
     // Mocks JavaPlugin.getLogger
     public MockUtil mockLogger() {
@@ -171,7 +200,9 @@ public class MockUtil {
         Server mockServer = mock(Server.class);
 
         BukkitScheduler mockBukkitScheduler = mock(BukkitScheduler.class);
-        when(mockServer.getVersion()).thenReturn(version);
+        // real server formatting; ProtocolLib parses getVersion()
+        String mcVersion = version.contains("-") ? version.substring(0, version.indexOf('-')) : version;
+        when(mockServer.getVersion()).thenReturn("git-MockUtil (MC: " + mcVersion + ")");
         when(mockServer.getBukkitVersion()).thenReturn(version);
         when(mockServer.getLogger()).thenReturn(testLogger);
         when(mockServer.getScheduler()).thenReturn(mockBukkitScheduler);
@@ -207,12 +238,10 @@ public class MockUtil {
         UnsafeValues mockUnsafeValues = mock(UnsafeValues.class);
         when(mockServer.getUnsafe()).thenReturn(mockUnsafeValues);
         when(mockServer.getMap(anyInt())).thenAnswer( invocation-> {
-            MapView mockMapView = mock(MapView.class);
-            when(mockMapView.getId()).thenReturn((Integer) invocation.getArguments()[0]);
-            return mockMapView;
+            int id = (Integer) invocation.getArguments()[0];
+            return mapViews.computeIfAbsent(id, this::buildMapView);
         });
 
-        //this.mockScheduler = mockBukkitScheduler;
         this.mockServer = mockServer;
         try {
             Bukkit.setServer(mockServer);
@@ -240,7 +269,6 @@ public class MockUtil {
          // Mock ArtMap ArtMap.instance().
          ArtMap mockArtmap = mock(ArtMap.class);
          ArtMap.setInstance(mockArtmap);
-         //when(ArtMap.instance()).thenReturn(mockArtmap);
          //mock compatManger
          CompatibilityManager mockCompatibilityManager = mock(CompatibilityManager.class);
          when(mockArtmap.getCompatManager()).thenReturn(mockCompatibilityManager);
@@ -310,26 +338,33 @@ public class MockUtil {
          });
          mockScheduler.ASYNC = mockTaskScheduler;
          mockScheduler.SYNC = mockTaskScheduler;
-         //FieldSetter.setField(mockScheduler, mockScheduler.getClass().getField("SYNC"), mockTaskScheduler);
-         //FieldSetter.setField(mockScheduler, mockScheduler.getClass().getField("ASYNC"), mockTaskScheduler);
          when(mockArtmap.getScheduler()).thenReturn(mockScheduler);
 
          //Mock getting resource
          when(mockArtmap.getTextResourceFile(anyString())).thenAnswer( invocation -> {
              if("lang.yml".equals(invocation.getArguments()[0])) {
-                 System.out.println("DEBUG: getting test lang.yml");
-                 //System.out.println(MockUtil.class.getResource(".").getPath());
                 return new InputStreamReader(MockUtil.class.getResourceAsStream("../../../../lang.yml"));
              }
             return new InputStreamReader(MockUtil.class.getResourceAsStream((String) invocation.getArguments()[0]));
          });
 
-         //mock Reflection 
+         //stateful per-map store so painted pixels survive setMap -> getMap
          Reflection mockReflection = mock(Reflection.class);
-         //have get map return an all white map
-         byte[] mapOutput = new byte[Size.MAX.value];
-         Arrays.fill(mapOutput, Byte.valueOf("0"));
-         when(mockReflection.getMap(any(MapView.class))).thenReturn(mapOutput);
+         when(mockReflection.getMap(any(MapView.class))).thenAnswer(invocation -> {
+             MapView view = invocation.getArgument(0);
+             byte[] data = worldMapData.computeIfAbsent(view.getId(), id -> new byte[Size.MAX.value]);
+             return Arrays.copyOf(data, data.length);
+         });
+         try {
+             Mockito.doAnswer(invocation -> {
+                 MapView view = invocation.getArgument(0);
+                 byte[] colors = invocation.getArgument(1);
+                 worldMapData.put(view.getId(), Arrays.copyOf(colors, colors.length));
+                 return null;
+             }).when(mockReflection).setWorldMap(any(MapView.class), any(byte[].class));
+         } catch (NoSuchFieldException | IllegalAccessException e) {
+             throw new IllegalStateException("Stubbing a mock cannot throw", e);
+         }
          when(mockArtmap.getReflection()).thenReturn(mockReflection);
 
          //mock HeadsCahce
@@ -344,42 +379,30 @@ public class MockUtil {
          return this;
     }
 
-    private Player getRandomMockPlayer() {
-        List<Entry<UUID,Player>> playerList = mockPlayers.entrySet().stream().collect(Collectors.toList());
-        Collections.shuffle(playerList);
-        return playerList.get(0).getValue();     
+    /** The player mocks are shared, so op/permission stubs leak between tests; call in @Before to reset them. */
+    public void resetMockPlayerPermissions() {
+        for (Player player : mockPlayers.values()) {
+            when(player.isOp()).thenReturn(false);
+            when(player.hasPermission(anyString())).thenReturn(false);
+        }
     }
 
     public Player[] getRandomMockPlayers(int count) {
-        List<Player> players = new ArrayList<>();
-        int filled = 0;
-        while(filled<count) {
-            Player player = getRandomMockPlayer();
-            if(!players.contains(player)) {
-                players.add(player);
-                filled++;
-            }
+        if (count > mockPlayers.size()) {
+            throw new IllegalArgumentException("Only " + mockPlayers.size() + " mock players available, requested " + count);
         }
-        return players.toArray(new Player[count]);
-    }
-
-    private Canvas getRandomMockCanvas() {
-        List<Entry<Integer,Canvas>> canvasList = mockCanvases.entrySet().stream().collect(Collectors.toList());
-        Collections.shuffle(canvasList);
-        return canvasList.get(0).getValue();     
+        List<Player> players = new ArrayList<>(mockPlayers.values());
+        Collections.shuffle(players);
+        return players.subList(0, count).toArray(new Player[count]);
     }
 
     public Canvas[] getRandomMockCanvases(int count) {
-        List<Canvas> canvases = new ArrayList<>();
-        int filled = 0;
-        while(filled<count) {
-            Canvas canvas = getRandomMockCanvas();
-            if(!canvases.contains(canvas)) {
-                canvases.add(canvas);
-                filled++;
-            }
+        if (count > mockCanvases.size()) {
+            throw new IllegalArgumentException("Only " + mockCanvases.size() + " mock canvases available, requested " + count);
         }
-        return canvases.toArray(new Canvas[count]);
+        List<Canvas> canvases = new ArrayList<>(mockCanvases.values());
+        Collections.shuffle(canvases);
+        return canvases.subList(0, count).toArray(new Canvas[count]);
     }
 
     public CanvasCopy mockCanvasCopy(Canvas canvas) {

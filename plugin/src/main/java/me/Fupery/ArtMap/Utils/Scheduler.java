@@ -2,14 +2,14 @@ package me.Fupery.ArtMap.Utils;
 
 import me.Fupery.ArtMap.ArtMap;
 
-import org.bukkit.Bukkit;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
-
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
+
 
 public class Scheduler {
     //todo add checks that ArtMap isn't disabled
@@ -98,16 +98,12 @@ public class Scheduler {
         BukkitTask runTimer(Runnable runnable, int startDelay, int period);
     }
 
+    /** A BukkitRunnable scheduled with a delay (the timed previews use it). */
     public class TaskHandler {
         private BukkitRunnable runnable;
 
         private TaskHandler(BukkitRunnable runnable) {
             this.runnable = runnable;
-        }
-
-        public void run(boolean async) {
-            if (async) runnable.runTaskAsynchronously(plugin);
-            else runnable.runTask(plugin);
         }
 
         public void runLater(boolean async, int delay) {
