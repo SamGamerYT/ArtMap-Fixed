@@ -1,8 +1,22 @@
+# ArtMap-Fixed 3.9.31 - validation prerelease
+
+This custom release integrates official ArtMap 3.9.30 while retaining the fork's compatibility
+and safe-shutdown fixes. It corrects rotation packet coverage, cursor state and cardinal yaw handling.
+The optional Bedrock ray projection and calibration settings are disabled by default: real Bedrock
+camera accuracy still needs manual validation. Geyser and Floodgate remain optional.
+
+See the [release notes](docs/release-3.9.31/RELEASE_NOTES.md),
+[cursor analysis](docs/release-3.9.31/BEDROCK_CURSOR_ANALYSIS.md), and
+[manual test/calibration guide](docs/release-3.9.31/MANUAL_TEST_GUIDE.md).
+The JDK21 distributable targets modern servers; use the Java runtime required by your server.
+The JDK17 distributable preserves the older core bytecode target. Exact tested environments and
+limitations are recorded in the audit; a Java bot test does not establish Bedrock camera accuracy.
+
 ![ArtMap](http://puu.sh/kRWAF/2c81256338.jpg)
 
 ### Supported Versions
 
-* Paper 26.1 and 1.21 - Master Branch. Every commit is tested against a real Paper 26.1.2 server with
+* Paper 26.1 and 1.21 - Master Branch. Upstream's CI tests against a real Paper 26.1.2 server with
   a scripted client (easels, painting, the paintbrush save dialog, menus, commands); 1.21.11 went through the
   same suite before it. Both need the current ProtocolLib development build. Paper 26.2 and later are not
   tested yet.

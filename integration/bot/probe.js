@@ -13,7 +13,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export let rcon;
 export async function connectRcon() {
-  rcon = await Rcon.connect({ host: HOST, port: 25575, password: RCON_PASSWORD });
+  rcon = await Rcon.connect({ host: HOST, port: Number(process.env.RCON_PORT ?? 25575), password: RCON_PASSWORD });
   return rcon;
 }
 export async function rc(cmd, quiet = false) {
@@ -23,7 +23,7 @@ export async function rc(cmd, quiet = false) {
 }
 
 export function makeBot(name) {
-  const bot = mineflayer.createBot({ host: HOST, username: name, version: VERSION });
+  const bot = mineflayer.createBot({ host: HOST, port: Number(process.env.MC_PORT ?? 25565), username: name, version: VERSION });
   bot.on('kicked', (r) => console.error(`[${name}] kicked:`, r));
   bot.on('error', (e) => console.error(`[${name}] error:`, e.message));
   return bot;

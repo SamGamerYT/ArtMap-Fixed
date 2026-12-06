@@ -29,3 +29,10 @@ license.rtf
 **/.settings/
 .factorypath
 integration/jacoco-it.exec
+
+# Local release validation and distributables (the source audit recipe is tracked).
+.release-work/
+release-artifacts/
+ArtMap-3.9.31-audit.zip
+ArtMap-3.9.31-audit.zip.sha256
+__pycache__/

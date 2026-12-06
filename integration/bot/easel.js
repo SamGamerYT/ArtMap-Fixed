@@ -79,8 +79,18 @@ export async function mountCanvasAndRide(bot, easel) {
   const canvasItem = bot.inventory.items().find((i) => i.name === 'paper');
   if (!canvasItem) throw new Error('no canvas item');
   await bot.equip(canvasItem, 'hand');
-  await interactAtEasel(bot, easel);
-  await H.sleep(1000);
+  // Confirm the canvas reached the frame before changing to a dye. A single dropped initial
+  // interaction otherwise leaves all subsequent mount retries clicking an empty frame with dye.
+  let mountedCanvas = false;
+  let frameState = '';
+  for (let attempt = 0; attempt < 5 && !mountedCanvas; attempt++) {
+    await interactAtEasel(bot, easel);
+    await H.sleep(400);
+    const p = easel.position;
+    frameState = await H.rc(`execute positioned ${p.x} ${p.y + 1} ${p.z} run data get entity @e[type=item_frame,sort=nearest,limit=1,distance=..3] Item`, true);
+    mountedCanvas = /minecraft:filled_map/.test(frameState);
+  }
+  if (!mountedCanvas) throw new Error(`canvas never reached the frame: ${frameState}`);
 
   const dye = bot.inventory.items().find((i) => i.name === 'red_dye');
   if (dye) await bot.equip(dye, 'hand');
@@ -90,7 +100,7 @@ export async function mountCanvasAndRide(bot, easel) {
     await interactAtEasel(bot, easel);
     for (let i = 0; i < 12 && !seated; i++) {
       await H.sleep(250);
-      seated = !!bot.vehicle || await H.isRiding(bot.username);
+      seated = await H.isRiding(bot.username);
     }
   }
   if (!seated) throw new Error('failed to mount easel');

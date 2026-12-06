@@ -28,7 +28,15 @@ BOT_HELPER="artmap-bot-copy-${JOB_SUFFIX}"
 
 LOG_FILE="integration/server-${SERVER_TYPE}-${MC_VERSION}.log"
 
-PROTOCOLLIB_URL="${PROTOCOLLIB_URL:-https://github.com/dmulloy2/ProtocolLib/releases/download/${PROTOCOLLIB_VERSION}/ProtocolLib.jar}"
+# The current dev release has a 26.3+ jar and a separate backward-compatible Spigot jar.
+# Stable releases still name their artifact ProtocolLib.jar; explicit URLs always take precedence.
+PROTOCOLLIB_ARTIFACT="ProtocolLib.jar"
+if [ "$PROTOCOLLIB_VERSION" = "dev-build" ]; then
+    case "$MC_VERSION" in
+        1.*|26.1|26.1.*|26.2|26.2.*) PROTOCOLLIB_ARTIFACT="ProtocolLib-Spigot.jar" ;;
+    esac
+fi
+PROTOCOLLIB_URL="${PROTOCOLLIB_URL:-https://github.com/dmulloy2/ProtocolLib/releases/download/${PROTOCOLLIB_VERSION}/${PROTOCOLLIB_ARTIFACT}}"
 
 # --- Cleanup: always runs on exit ---
 cleanup() {

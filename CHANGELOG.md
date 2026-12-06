@@ -1,5 +1,17 @@
 # Changelog
 
+## Release 3.9.31 - Bedrock validation prerelease (2026-12-06)
+
+* Integrated official ArtMap 3.9.30 at `372e0a79b5b00e96240ce446c0211e6d79b2485b` with a history-preserving merge.
+* Preserved custom runtime Minecraft version detection, safe partial shutdown, scheduler completion, modern material/head handling and duplicate-language-key validation; retained upstream v26_3, mounted click and session cleanup improvements.
+* Added POSITION_LOOK input, coherent two-axis cursor updates, yaw-only Y recalculation, signed cardinal normalization, verified initial orientation and true miss rejection while retaining Java lookup mapping.
+* Moved inbound painting processing to ProtocolLib's main-thread dispatch, guarded closed sessions/save callbacks and deduplicated paired attack/swing gestures and save dialogs.
+* Fixed a shutdown race in in-flight head prefetch: use the owning plugin, cancel/wake work on disable, bound HTTP waits and prevent late cache updates.
+* Added optional Geyser/Floodgate detection and an experimental ray-to-canvas projection with documented block-unit calibration and rate-limited diagnostics. Both projection and diagnostics default off.
+* Added asserted geometry, cursor, packet, lifecycle, optional-API, version, shutdown and YAML regression coverage. Preserved upstream's expanded suite and Mineflayer integration clients. Fixed Windows test-package casing, JAR language-resource paths and JUnit engine alignment exposed by verification.
+* Versioned every project module/internal dependency consistently, added JDK17/JDK21 profiles and GitHub verification/manual prerelease workflows.
+* Real Bedrock camera accuracy remains unverified. This prerelease requires the manual guide; Java bot tests do not validate Bedrock camera/touch behavior. See the audit for exact test/runtime results and remaining limits.
+
 ## Release 3.9.27
 
 * Fix startup on modern Paper/Purpur version reporting, including Purpur 26.2 build metadata.

@@ -1,0 +1,50 @@
+name: Publish tested prerelease
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing custom release tag (must match the project version)
+        required: true
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Validate version and run every regression
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          VERSION=$(mvn -q help:evaluate -Dexpression=project.version -DforceStdout)
+          test "$VERSION" = "$RELEASE_TAG"
+          mvn --batch-mode --no-transfer-progress clean verify -Pjdk21
+          mkdir -p dist
+          cp "plugin/target/ArtMap-$VERSION.jar" "dist/ArtMap-JDK21-$VERSION.jar"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      - name: Build the supplementary legacy distributable
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          mvn --batch-mode --no-transfer-progress clean package -Pjdk17 -Dmaven.test.skip=true
+          cp "plugin/target/ArtMap-$RELEASE_TAG.jar" "dist/ArtMap-JDK17-$RELEASE_TAG.jar"
+          sha256sum dist/*.jar > dist/SHA256SUMS.txt
+      - name: Publish with the Bedrock validation notice
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/* --verify-tag --prerelease \
+            --title "ArtMap $RELEASE_TAG — Bedrock validation prerelease" \
+            --notes-file "docs/release-$RELEASE_TAG/RELEASE_NOTES.md"

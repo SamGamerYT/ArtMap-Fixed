@@ -197,6 +197,21 @@ that broke rather than a line number.
 
 ## Running locally
 
+On a Windows host without Docker, `run-local.py` runs the same Java clients against an isolated
+downloaded server. It requires Python, Node/npm and a compatible Java runtime. Install the bot
+dependencies first (`npm.cmd --prefix integration/bot install` on PowerShell), then:
+
+```powershell
+python integration/run-local.py --server path/to/paper.jar --plugin plugin/target/ArtMap-3.9.31.jar --protocol-lib path/to/ProtocolLib.jar --version 26.1.2 --work-dir .release-work/paper-test
+```
+
+The work directory must be new. Servers bind localhost. Logs and `results.json` remain there;
+the runner always stops its server. In addition to upstream paint/persistence, regression and
+features phases, `rotation-packets.js` verifies LOOK and POSITION_LOOK immediately before strokes
+against three exact persisted cells. `--smoke-only` checks startup only; use it when the server's
+protocol is not supported by Mineflayer. `--extra-plugin` can add Geyser/Floodgate for load checks.
+These are Java clients, not Bedrock camera tests. See `docs/release-3.9.31/MANUAL_TEST_GUIDE.md`.
+
 ```bash
 # CI-equivalent (needs Docker), all four phases:
 mvn -pl plugin -am package

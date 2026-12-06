@@ -22,9 +22,9 @@ const watchdog = setTimeout(() => {
   process.exit(1);
 }, 90_000);
 
-const rcon = await Rcon.connect({ host: HOST, port: 25575, password: RCON_PASSWORD });
+const rcon = await Rcon.connect({ host: HOST, port: Number(process.env.RCON_PORT ?? 25575), password: RCON_PASSWORD });
 
-const bot = mineflayer.createBot({ host: HOST, username: BOT_NAME, version: VERSION });
+const bot = mineflayer.createBot({ host: HOST, port: Number(process.env.MC_PORT ?? 25565), username: BOT_NAME, version: VERSION });
 bot.on('kicked', (reason) => { console.error('kicked:', reason); process.exit(1); });
 bot.on('error', (err) => { console.error(err); process.exit(1); });
 // ArtMap reports placement/permission problems via chat + action bar; surface
