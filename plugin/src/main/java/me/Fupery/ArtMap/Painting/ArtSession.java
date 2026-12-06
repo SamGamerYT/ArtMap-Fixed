@@ -13,6 +13,7 @@ import java.util.logging.Level;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -43,6 +44,15 @@ public class ArtSession implements IArtSession {
     private final Brush DROPPER;
     private final Easel easel;
     private final Map map;
+    private final WeakReference<Player> aimPlayer;
+    private final boolean bedrock;
+    private final BedrockAim bedrockAim;
+    private final boolean diagnostics;
+    private long lastDiagnostic;
+    private boolean closed;
+    private boolean saveDialogOpen;
+    private me.Fupery.ArtMap.IO.Protocol.In.Packet.PacketType pendingClickPartner;
+    private long partnerDeadline;
     private Brush currentBrush;
     private long lastStroke;
     private ItemStack[] inventory;
@@ -54,6 +64,12 @@ public class ArtSession implements IArtSession {
 
     ArtSession(Player player, Easel easel, Map map, int yawOffset) {
         this.easel = easel;
+        aimPlayer = new WeakReference<>(player);
+        ArtMap plugin = ArtMap.instance();
+        bedrock = plugin.getBedrockPlayers() != null && plugin.getBedrockPlayers().isBedrock(player.getUniqueId());
+        diagnostics = plugin.getConfig().getBoolean("bedrockCursor.diagnostics", false);
+        bedrockAim = bedrock && plugin.getConfig().getBoolean("bedrockCursor.ray-projection", false)
+                ? new BedrockAim(plugin.getConfig(), plugin.getPixelTable().getResolutionFactor()) : null;
         canvas = new CanvasRenderer(map, yawOffset);
         currentBrush = null;
         lastStroke = System.currentTimeMillis();
@@ -62,6 +78,8 @@ public class ArtSession implements IArtSession {
         FILL = new Fill(canvas, player, (Dropper) DROPPER);
         FLIP = new Flip(canvas, player);
         this.map = map;
+        Location orientation = player.getLocation();
+        if (orientation != null) updatePosition(orientation.getYaw(), orientation.getPitch());
     }
 
     public boolean start(Player player) throws SQLException, IOException {
@@ -75,12 +93,14 @@ public class ArtSession implements IArtSession {
         if (!seated) {
             return false;
         }
+        Location orientation = player.getLocation();
+        if (orientation != null) updatePosition(orientation.getYaw(), orientation.getPitch());
 
         // Run tasks
         try {
             ArtMap.instance().getArtDatabase().restoreMap(map, true, false);
             ArtMap.instance().getScheduler().SYNC.runLater(() -> {
-                if (player.getVehicle() != null)
+                if (!closed && active && player.getVehicle() != null)
                     Lang.ActionBar.PAINTING.send(player);
             }, 30);
             if (ArtMap.instance().getConfiguration().FORCE_ART_KIT && player.hasPermission("artmap.artkit")) {
@@ -98,6 +118,7 @@ public class ArtSession implements IArtSession {
     }
 
     void paint(ItemStack brush, Brush.BrushAction action) {
+        if (closed) return;
         dirty = true;
         if (currentBrush == null || !currentBrush.checkMaterial(brush)) {
             if (currentBrush != null)
@@ -125,9 +146,50 @@ public class ArtSession implements IArtSession {
     }
 
     public void updatePosition(float yaw, float pitch) {
-        canvas.setYaw(yaw);
-        canvas.setPitch(pitch);
+        updatePosition(yaw, pitch, "INITIAL_OR_API");
     }
+
+    void updatePosition(float yaw, float pitch, String packetType) {
+        if (closed) return;
+        canvas.setRotation(yaw, pitch);
+        Player player = aimPlayer.get();
+        CanvasProjection.Hit hit = null;
+        if (bedrockAim != null) {
+            hit = player == null ? CanvasProjection.Hit.miss() : bedrockAim.project(player, easel, yaw, pitch);
+            canvas.setProjection(hit);
+        }
+        long now = System.nanoTime();
+        if (diagnostics && now - lastDiagnostic >= TimeUnit.SECONDS.toNanos(2)) {
+            lastDiagnostic = now;
+            ArtMap.instance().getLogger().info("Cursor platform=" + (bedrock ? "Bedrock" : "Java/unknown")
+                    + " packet=" + packetType + " yaw=" + yaw + " pitch=" + pitch
+                    + " eye=" + (player == null ? "unavailable" : player.getEyeLocation())
+                    + " canvas=" + easel.getCanvasLocation() + " facing=" + easel.getFacing()
+                    + " projection=" + hit + " pixel=" + Arrays.toString(canvas.getCurrentPixel())
+                    + " offCanvas=" + canvas.isOffCanvas());
+        }
+    }
+
+    // Attack and its translated swing are one gesture. Keep this separate from each brush's cooldown.
+    boolean acceptLeftClick(me.Fupery.ArtMap.IO.Protocol.In.Packet.PacketType type) {
+        long now = System.nanoTime();
+        if (pendingClickPartner == type && now <= partnerDeadline) {
+            pendingClickPartner = null;
+            return false;
+        }
+        pendingClickPartner = type == me.Fupery.ArtMap.IO.Protocol.In.Packet.PacketType.INTERACT
+                ? me.Fupery.ArtMap.IO.Protocol.In.Packet.PacketType.ARM_ANIMATION
+                : me.Fupery.ArtMap.IO.Protocol.In.Packet.PacketType.INTERACT;
+        partnerDeadline = now + TimeUnit.MILLISECONDS.toNanos(150);
+        return true;
+    }
+
+    boolean beginSaveDialog() {
+        if (closed || saveDialogOpen) return false;
+        saveDialogOpen = true;
+        return true;
+    }
+    void closeSaveDialog() { saveDialogOpen = false; }
 
     private void addKit(Player player) {
         PlayerInventory pInv = player.getInventory();
@@ -208,6 +270,10 @@ public class ArtSession implements IArtSession {
     }
 
     public void end(Player player) throws SQLException, IOException {
+        if (closed) return;
+        closed = true;
+        active = false;
+        saveDialogOpen = false;
         // isolate dismount housekeeping from the save so it can't block persisting
         try {
             //player.leaveVehicle();

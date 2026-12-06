@@ -31,4 +31,12 @@ public class LangYamlTest {
             yaml.load(inputStream);
         }
     }
+
+    @Test
+    public void test_duplicate_keys_are_rejected() {
+        LoaderOptions options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        org.junit.Assert.assertThrows(org.yaml.snakeyaml.constructor.DuplicateKeyException.class,
+                () -> new Yaml(new SafeConstructor(options)).load("key: first\nkey: second\n"));
+    }
 }

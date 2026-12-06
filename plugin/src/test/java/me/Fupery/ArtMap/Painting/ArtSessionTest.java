@@ -271,11 +271,11 @@ public class ArtSessionTest extends PluginTestSupport {
 
     // ---- strokes and persistence ---------------------------------------------
 
-    /** The cursor starts on pixel (limit/2, limit/2) where limit is axis-1. */
+    /** At the fixture's verified yaw=0,pitch=0, the bundled grid's vertical centre boundary is negative. */
     private byte centrePixel() {
         int res = ArtMap.instance().getPixelTable().getResolutionFactor();
         int mid = ((128 / res) - 1) / 2;
-        return map.readData()[(mid * res) + (mid * res) * 128];
+        return map.readData()[(mid * res) + (((128 / res) / 2) * res) * 128];
     }
 
     @Test

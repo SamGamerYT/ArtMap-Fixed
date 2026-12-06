@@ -15,12 +15,20 @@ public abstract class ArtistPacket {
     public static class PacketLook extends ArtistPacket {
         private final float pitch;
         private final float yaw;
+        private final String source;
 
         public PacketLook(float yaw, float pitch) {
+            this(yaw, pitch, "LOOK");
+        }
+
+        public PacketLook(float yaw, float pitch, String source) {
             super(PacketType.LOOK);
             this.yaw = yaw;
             this.pitch = pitch;
+            this.source = source;
         }
+
+        public String getSource() { return source; }
 
         public float getPitch() {
             return pitch;

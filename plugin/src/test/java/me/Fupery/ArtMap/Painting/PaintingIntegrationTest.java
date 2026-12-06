@@ -212,7 +212,9 @@ public class PaintingIntegrationTest {
         int mapId = 502;
         handler.addPlayer(brokenPlayer, mockEasel(), new Map(mapId), 0);
 
-        // One stroke at the cursor's starting position (canvas centre).
+        // No Bukkit orientation is available on this broken player. Supply a real look first;
+        // an unknown orientation must not paint an invented centre pixel.
+        handler.handlePacket(brokenPlayer, new ArtistPacket.PacketLook(0, 0));
         mainHand[0] = new ItemStack(Material.RED_DYE);
         Thread.sleep(200);
         handler.handlePacket(brokenPlayer, new ArtistPacket.PacketInteract(InteractType.ATTACK));

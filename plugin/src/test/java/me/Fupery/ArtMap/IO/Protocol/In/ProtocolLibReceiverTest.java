@@ -28,4 +28,16 @@ public class ProtocolLibReceiverTest extends PluginTestSupport {
         assertNull(ProtocolLibReceiver.clientType("PUNCH"));
         assertNull(ProtocolLibReceiver.clientType("NOT_A_PACKET"));
     }
+
+    @Test
+    public void bothRotationPacketsDecodeTheirFloatFields() {
+        for (PacketType type : new PacketType[] {PacketType.Play.Client.LOOK, PacketType.Play.Client.POSITION_LOOK}) {
+            org.junit.jupiter.api.Assertions.assertTrue(ProtocolLibReceiver.isRotationPacket(type));
+            var look = ProtocolLibReceiver.decodeRotation(type, -179.5f, 22.25f);
+            org.junit.jupiter.api.Assertions.assertEquals(-179.5f, look.getYaw());
+            org.junit.jupiter.api.Assertions.assertEquals(22.25f, look.getPitch());
+            assertNull(ProtocolLibReceiver.decodeRotation(type, null, 0f));
+        }
+        assertNull(ProtocolLibReceiver.decodeRotation(PacketType.Play.Client.POSITION, 1f, 2f));
+    }
 }

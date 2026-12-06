@@ -22,6 +22,7 @@ import org.bukkit.plugin.java.JavaPluginLoader;
 
 import me.Fupery.ArtMap.Command.CommandHandler;
 import me.Fupery.ArtMap.Compatibility.CompatibilityManager;
+import me.Fupery.ArtMap.Compatibility.BedrockPlayers;
 import me.Fupery.ArtMap.Easel.Easel;
 import me.Fupery.ArtMap.Heads.HeadsCache;
 import me.Fupery.ArtMap.IO.PixelTableManager;
@@ -61,6 +62,8 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 	private PreviewManager previewManager;
 	private Reflection reflection;
 	private HeadsCache headsCache;
+	private BedrockPlayers bedrockPlayers;
+	public BedrockPlayers getBedrockPlayers() { return bedrockPlayers; }
 	private final ConcurrentMap<Location, Easel> easels;
 	private Palette dyePalette;
 	private boolean recipesLoaded = false;
@@ -169,6 +172,7 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 			this.getLogger().info(() -> "Running on: " + Bukkit.getServer().getBukkitVersion());
 			bukkitVersion = new VersionHandler(this);
 			compatManager = new CompatibilityManager(this);
+			bedrockPlayers = new BedrockPlayers();
 			protocolHandler = new ProtocolHandler();
 			artistHandler = new ArtistHandler();
 			dyePalette = compatManager.getPalette();
@@ -207,6 +211,14 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 	@Override
 	public void onDisable() {
 		try {
+			closeSafely("head prefetch", () -> {
+				if (headsCache != null) headsCache.stop();
+			});
+			headsCache = null;
+			closeSafely("packet receiver", () -> {
+				if (protocolHandler != null && protocolHandler.getPacketReceiver() != null)
+					protocolHandler.getPacketReceiver().close();
+			});
 			closeSafely("previews", () -> {
 				if (previewManager != null) previewManager.endAllPreviews();
 			});
@@ -231,6 +243,10 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 				if (database != null) database.close();
 			});
 			database = null;
+			closeSafely("scheduled tasks", () -> getServer().getScheduler().cancelTasks(this));
+			protocolHandler = null;
+			bedrockPlayers = null;
+			easels.clear();
 		} finally {
 			pluginInstance = null;
 		}

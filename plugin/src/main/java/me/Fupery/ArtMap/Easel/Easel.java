@@ -209,6 +209,12 @@ public class Easel {
         return (iFrame != null) ? iFrame.getFacing() : null;
     }
 
+    /** Live frame centre, read only on the server thread. Null if the easel has gone away. */
+    public Location getCanvasLocation() {
+        ItemFrame itemFrame = frame.get();
+        return itemFrame == null ? null : itemFrame.getLocation();
+    }
+
     /**
      * Plays an effect at the easel.
      *

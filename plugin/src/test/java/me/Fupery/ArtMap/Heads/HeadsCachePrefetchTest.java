@@ -48,6 +48,13 @@ public class HeadsCachePrefetchTest extends PluginTestSupport {
 
     @BeforeEach
     public void fresh() throws Exception {
+        // Each test owns its cache fixture. Otherwise a random player cached by updateOnDemand
+        // can make the disk-persistence test skip its server fetch depending on test order.
+        for (String name : new String[] {"textureCache", "nameToUUID"}) {
+            java.lang.reflect.Field field = HeadsCache.class.getDeclaredField(name);
+            field.setAccessible(true);
+            ((java.util.Map<?, ?>) field.get(null)).clear();
+        }
         ArtMap.instance().getDataFolder().mkdirs();
         cacheFile = new File(ArtMap.instance().getDataFolder(), "heads_cache.json");
         database = mock(Database.class);

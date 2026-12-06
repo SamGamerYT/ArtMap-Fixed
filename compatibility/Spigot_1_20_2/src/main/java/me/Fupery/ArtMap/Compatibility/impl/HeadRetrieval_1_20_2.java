@@ -2,6 +2,7 @@ package me.Fupery.ArtMap.Compatibility.impl;
 
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.net.URL;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.UUID;

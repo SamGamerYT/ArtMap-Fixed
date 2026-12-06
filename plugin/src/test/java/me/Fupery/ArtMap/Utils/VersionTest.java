@@ -12,6 +12,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.Assert;
 
 import me.Fupery.ArtMap.api.Utils.Version;
 import me.Fupery.ArtMap.mocks.MockUtil;

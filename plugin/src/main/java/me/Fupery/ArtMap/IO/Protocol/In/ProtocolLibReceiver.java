@@ -48,22 +48,27 @@ public class ProtocolLibReceiver extends PacketReceiver {
     private void registerListeners(JavaPlugin plugin) {
         PacketAdapter.AdapterParameteters options = new PacketAdapter.AdapterParameteters();
         options.plugin(plugin);
-        options.optionAsync();
+        // All relevant packets share ProtocolLib's ordered main-thread dispatch. Do not schedule
+        // strokes separately from rotations or read Bukkit inventories/entities on Netty threads.
+        options.options(ListenerOptions.SYNC);
         options.connectionSide(ConnectionSide.CLIENT_SIDE);
         options.listenerPriority(ListenerPriority.HIGH);
         List<PacketType> types = new ArrayList<>();
         if (leftClick != null) types.add(leftClick);
         types.add(PacketType.Play.Client.LOOK);
+        types.add(PacketType.Play.Client.POSITION_LOOK);
         types.add(PacketType.Play.Client.USE_ENTITY);
         options.types(types.toArray(new PacketType[0]));
         ProtocolLibrary.getProtocolManager().addPacketListener(new DefaultPacketAdapter(options));
     }
 
     static ArtistPacket getPacketType(PacketContainer packet, PacketType leftClick) {
-        if (packet.getType() == PacketType.Play.Client.LOOK) {
-            float yaw = packet.getFloat().read(0);
-            float pitch = packet.getFloat().read(1);
-            return new ArtistPacket.PacketLook(yaw, pitch);
+        if (isRotationPacket(packet.getType())) {
+            // Both movement subclasses expose the inherited float yaw/pitch fields; position
+            // fields are doubles and are deliberately not used as a mounted camera origin.
+            Float yaw = packet.getFloat().readSafely(0);
+            Float pitch = packet.getFloat().readSafely(1);
+            return decodeRotation(packet.getType(), yaw, pitch);
 
         } else if (packet.getType() == leftClick) {
             return new ArtistPacket.PacketArmSwing();
@@ -97,6 +102,16 @@ public class ProtocolLibReceiver extends PacketReceiver {
         return null;
     }
 
+    static boolean isRotationPacket(PacketType type) {
+        return type == PacketType.Play.Client.LOOK || type == PacketType.Play.Client.POSITION_LOOK;
+    }
+
+    static ArtistPacket.PacketLook decodeRotation(PacketType type, Float yaw, Float pitch) {
+        if (!isRotationPacket(type) || yaw == null || pitch == null) return null;
+        return new ArtistPacket.PacketLook(yaw, pitch,
+                type == PacketType.Play.Client.POSITION_LOOK ? "POSITION_LOOK" : "LOOK");
+    }
+
     @Override
     public void close() {
         ProtocolLibrary.getProtocolManager().removePacketListeners(ArtMap.instance());
@@ -109,7 +124,10 @@ public class ProtocolLibReceiver extends PacketReceiver {
 
         @Override
         public void onPacketReceiving(PacketEvent event) {
-            ArtistHandler handler = ArtMap.instance().getArtistHandler();
+            ArtMap plugin = ArtMap.instance();
+            if (plugin == null || !plugin.isEnabled() || event.isCancelled()) return;
+            ArtistHandler handler = plugin.getArtistHandler();
+            if (handler == null) return;
             try {
                 if (!handler.containsPlayer(event.getPlayer()))
                     return;

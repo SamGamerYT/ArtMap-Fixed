@@ -100,7 +100,9 @@ public class CanvasRendererTest extends PluginTestSupport {
         renderer.getPixelAt(1, 2).setColour((byte) 5);
         assertEquals((byte) 5, renderer.getPixel(1, 2));
         assertEquals((byte) 5, renderer.getPixelBuffer()[1][2]);
-        assertNotNull(renderer.getCurrentPixel(), "the cursor starts in the middle of the canvas");
+        org.junit.jupiter.api.Assertions.assertNull(renderer.getCurrentPixel(), "no pixel before a verified orientation");
+        renderer.setRotation(0, 0);
+        assertNotNull(renderer.getCurrentPixel(), "the initial player orientation selects a pixel");
         assertFalse(renderer.isOffCanvas());
         assertSame(renderer.getMapView(), ArtMap.getMap(nextMapId - 1));
     }

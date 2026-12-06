@@ -23,6 +23,7 @@ public class CanvasRenderer extends MapRenderer implements ICanvasRenderer {
     private ConcurrentLinkedQueue<byte[]> dirtyPixels;
     private AtomicBoolean active;
     private Cursor cursor;
+    private CanvasProjection.Hit projected;
 
     CanvasRenderer(Map map, int yawOffset) {
         this.map = map;
@@ -73,6 +74,8 @@ public class CanvasRenderer extends MapRenderer implements ICanvasRenderer {
 
     //finds the corresponding pixel for the yaw & pitch clicked
     public byte[] getCurrentPixel() {
+        if (isOffCanvas()) return null;
+        if (projected != null) return new byte[] { (byte) projected.x(), (byte) projected.y() };
         byte[] pixel = new byte[2];
 
         pixel[0] = ((byte) cursor.getX());
@@ -148,7 +151,7 @@ public class CanvasRenderer extends MapRenderer implements ICanvasRenderer {
     }
 
     public boolean isOffCanvas() {
-        return cursor.isOffCanvas();
+        return projected != null ? !projected.onCanvas() : cursor == null || cursor.isOffCanvas();
     }
 
     public byte[][] getPixelBuffer() {
@@ -158,6 +161,13 @@ public class CanvasRenderer extends MapRenderer implements ICanvasRenderer {
     void setYaw(float yaw) {
         cursor.setYaw(yaw);
     }
+
+    void setRotation(float yaw, float pitch) {
+        projected = null;
+        if (cursor != null) cursor.setRotation(yaw, pitch);
+    }
+
+    void setProjection(CanvasProjection.Hit hit) { projected = hit; }
 
     void setPitch(float pitch) {
         cursor.setPitch(pitch);

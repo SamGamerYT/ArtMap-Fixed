@@ -365,11 +365,13 @@ public class EaselTest extends PluginTestSupport {
     public void facingAndYaw() {
         assertEquals(BlockFace.SOUTH, EaselPart.getFacing(0));
         assertEquals(BlockFace.WEST, EaselPart.getFacing(90));
+        assertEquals(BlockFace.EAST, EaselPart.getFacing(-90));
+        assertEquals(BlockFace.NORTH, EaselPart.getFacing(540));
         assertEquals(BlockFace.NORTH, EaselPart.getFacing(180));
         assertEquals(BlockFace.EAST, EaselPart.getFacing(270));
         assertEquals(BlockFace.SOUTH, EaselPart.getFacing(45));
         assertEquals(180, EaselPart.getYawOffset(BlockFace.SOUTH));
-        assertEquals(90, EaselPart.getYawOffset(BlockFace.WEST));
+        assertEquals(-90, EaselPart.getYawOffset(BlockFace.WEST));
         assertEquals(90, EaselPart.getYawOffset(BlockFace.EAST));
         assertEquals(0, EaselPart.getYawOffset(BlockFace.NORTH));
         assertEquals(0, EaselPart.getYawOffset(BlockFace.UP));

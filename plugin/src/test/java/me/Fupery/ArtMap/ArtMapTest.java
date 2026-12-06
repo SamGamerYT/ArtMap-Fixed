@@ -107,5 +107,21 @@ public class ArtMapTest {
         Assertions.assertNull(ArtMap.instance());
     }
 
+    @Test
+    public void oneCleanupFailureDoesNotPreventOtherCleanupOrSingletonClearing() throws Exception {
+        ArtMap plugin = realPlugin();
+        me.Fupery.ArtMap.Preview.PreviewManager previews = mock(me.Fupery.ArtMap.Preview.PreviewManager.class);
+        Mockito.doThrow(new IllegalStateException("cleanup failure")).when(previews).endAllPreviews();
+        me.Fupery.ArtMap.IO.Database.IDatabase database = mock(me.Fupery.ArtMap.IO.Database.IDatabase.class);
+        java.lang.reflect.Field previewField = ArtMap.class.getDeclaredField("previewManager");
+        previewField.setAccessible(true); previewField.set(plugin, previews);
+        java.lang.reflect.Field databaseField = ArtMap.class.getDeclaredField("database");
+        databaseField.setAccessible(true); databaseField.set(plugin, database);
+        ArtMap.setInstance(plugin);
+        Assertions.assertDoesNotThrow(plugin::onDisable);
+        Mockito.verify(database).close();
+        Assertions.assertNull(ArtMap.instance());
+    }
+
     //Test artwork recycle does not delete map that is a completed artwork
 }

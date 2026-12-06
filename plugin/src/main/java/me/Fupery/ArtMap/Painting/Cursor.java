@@ -1,126 +1,50 @@
 package me.Fupery.ArtMap.Painting;
 
+import java.util.Arrays;
 import me.Fupery.ArtMap.IO.PixelTableManager;
 
+/** Java's established lookup mapping, with a single coherent rotation state. */
 class Cursor {
-
     private final float[] yawTable;
     private final Object[] pitchTables;
     private final int limit;
     private final int yawOffset;
     private int x, y;
-    private float pitch, yaw;
-    private float leftBound, rightBound, upBound, downBound;
-    private boolean yawOffCanvas;
-    private boolean pitchOffCanvas;
+    private float yaw = Float.NaN, pitch = Float.NaN;
+    private boolean offCanvas = true;
 
-    Cursor(int yawOffset, PixelTableManager pixelTable) {
-
-        yawTable = pixelTable.getYawBounds();
-        pitchTables = pixelTable.getPitchBounds();
+    Cursor(int yawOffset, PixelTableManager table) {
         this.yawOffset = yawOffset;
-        limit = (128 / pixelTable.getResolutionFactor()) - 1;
-        yawOffCanvas = false;
-        pitchOffCanvas = false;
-        int mid = limit / 2;
-        x = mid;
-        y = mid;
-
-        updateYawBounds();
-        updatePitchBounds();
+        yawTable = table.getYawBounds();
+        pitchTables = table.getPitchBounds();
+        limit = 128 / table.getResolutionFactor() - 1;
+        x = y = limit / 2;
     }
 
-    void setPitch(float pitch) {
-        if (Math.abs(this.pitch - pitch) > .0001) {
-            this.pitch = pitch;
-            updateYPos();
-        }
+    void setRotation(float yaw, float pitch) {
+        this.yaw = yaw;
+        this.pitch = pitch;
+        offCanvas = true;
+        if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) return;
+        double relative = ((double) yaw - yawOffset + 180) % 360;
+        if (relative < 0) relative += 360;
+        float adjusted = (float) (relative - 180);
+        if (adjusted < yawTable[0] || adjusted > yawTable[limit + 1]) return;
+        x = cell(yawTable, adjusted);
+        float[] bounds = (float[]) pitchTables[x];
+        if (pitch < bounds[0] || pitch > bounds[limit + 1]) return;
+        y = cell(bounds, pitch); // yaw changes select a different pitch table, even at constant pitch
+        offCanvas = false;
     }
 
-    void setYaw(float yaw) {
-        if (Math.abs(this.yaw - yaw) > .0001) {
-            this.yaw = yaw;
-            updateXPos();
-        }
+    private int cell(float[] bounds, float value) {
+        int index = Arrays.binarySearch(bounds, value);
+        return Math.min(limit, index >= 0 ? Math.max(0, index - 1) : -index - 2);
     }
 
-    private void updateXPos() {
-        float yaw = getAdjustedYaw();
-        while (yaw < leftBound && x > 0) {
-            x--;
-            updateYawBounds();
-        }
-        while (yaw > rightBound && x < limit) {
-            x++;
-            updateYawBounds();
-        }
-    }
-
-    private void updateYPos() {
-        float pitch = getAdjustedPitch();
-
-        while (pitch < upBound && y > 0) {
-            y--;
-            updatePitchBounds();
-        }
-        while (pitch > downBound && y < limit) {
-            y++;
-            updatePitchBounds();
-        }
-    }
-
-    private float getAdjustedYaw() {
-        float yaw = this.yaw;
-        float start = -180;
-        float end = 180;
-
-        float width = end - start;
-        float offsetValue = yaw - start;
-
-        yaw = (float) (offsetValue - (Math.floor(offsetValue / width) * width)) + start;
-
-        yaw += (yaw > 0) ? -yawOffset : yawOffset;
-
-        yawOffCanvas = (yaw > 45 || yaw < -45);
-        return checkBounds(yaw);
-    }
-
-    private float getAdjustedPitch() {
-        pitchOffCanvas = (pitch > 45 || pitch < -45);
-        return checkBounds(pitch);
-    }
-
-    private float checkBounds(float value) {
-
-        if (value > 40) {
-            return 40;
-
-        } else if (value < -40) {
-            return -40;
-        }
-        return value;
-    }
-
-    private void updateYawBounds() {
-        leftBound = yawTable[x];
-        rightBound = yawTable[x + 1];
-        updatePitchBounds();
-    }
-
-    private void updatePitchBounds() {
-        upBound = ((float[]) pitchTables[x])[y];
-        downBound = ((float[]) pitchTables[x])[y + 1];
-    }
-
-    int getX() {
-        return x;
-    }
-
-    int getY() {
-        return y;
-    }
-
-    boolean isOffCanvas() {
-        return yawOffCanvas || pitchOffCanvas;
-    }
+    void setYaw(float yaw) { setRotation(yaw, pitch); }
+    void setPitch(float pitch) { setRotation(yaw, pitch); }
+    int getX() { return x; }
+    int getY() { return y; }
+    boolean isOffCanvas() { return offCanvas; }
 }

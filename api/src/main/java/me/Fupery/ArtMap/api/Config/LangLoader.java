@@ -38,10 +38,11 @@ class LangLoader {
             lang = YamlConfiguration.loadConfiguration(customLang);
 
         } else if (!language.equalsIgnoreCase("english")) {
-            String languageFileName = String.format("lang%s.yml", File.separator + language);
+            // Classpath/JAR resource names always use '/', including on Windows.
+            String languageFileName = "lang/" + language + ".yml";
             Reader langReader = plugin.getTextResourceFile(languageFileName);
             if (langReader != null) {
-                lang = YamlConfiguration.loadConfiguration(plugin.getTextResourceFile(languageFileName));
+                lang = YamlConfiguration.loadConfiguration(langReader);
             } else {
                 logLangError(String.format("Error loading lang.yml! '%s' is not a valid language.", language));
             }

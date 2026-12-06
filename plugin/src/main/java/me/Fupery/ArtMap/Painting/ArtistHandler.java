@@ -39,23 +39,28 @@ import net.wesjd.anvilgui.AnvilGUI;
 public class ArtistHandler implements IArtistHandler {
 
 	private final ConcurrentHashMap<UUID, ArtSession> artists;
+	private boolean stopped;
 
 	public ArtistHandler() {
 		artists = new ConcurrentHashMap<>();
 	}
 
 	public boolean handlePacket(Player sender, ArtistPacket packet) {
-		if (packet == null || sender == null) {
+		if (stopped || packet == null || sender == null) {
 			return true;
 		}
-		if (artists.containsKey(sender.getUniqueId())) {
-			ArtSession session = artists.get(sender.getUniqueId());
+		ArtSession session = artists.get(sender.getUniqueId());
+		if (session != null && session.isActive()) {
 			PacketType type = packet.getType();
 
 			if (type == PacketType.LOOK) {
 				ArtistPacket.PacketLook packetLook = (ArtistPacket.PacketLook) packet;
-				session.updatePosition(packetLook.getYaw(), packetLook.getPitch());
+				session.updatePosition(packetLook.getYaw(), packetLook.getPitch(), packetLook.getSource());
 				return true;
+			} else if ((type == PacketType.ARM_ANIMATION || type == PacketType.INTERACT
+					&& ((ArtistPacket.PacketInteract) packet).getInteraction() == InteractType.ATTACK)
+					&& !session.acceptLeftClick(type)) {
+				return type != PacketType.INTERACT;
 				// Handle Save brush
 			} else if ((type == PacketType.INTERACT || type == PacketType.ARM_ANIMATION) && ArtMaterial
 					.getCraftItemType(sender.getInventory().getItemInMainHand()) == ArtMaterial.PAINT_BRUSH) {
@@ -93,9 +98,14 @@ public class ArtistHandler implements IArtistHandler {
 
 		// handle click with paint brush in main hand causes save
 		if (sender.isInsideVehicle() && ArtMap.instance().getArtistHandler().containsPlayer(sender)) {
+			if (!session.beginSaveDialog()) return true;
 			ArtMap.instance().getScheduler().SYNC.run(() -> {
+				if (stopped || artists.get(sender.getUniqueId()) != session || !session.isActive()) {
+					session.closeSaveDialog();
+					return;
+				}
 				AnvilGUI.Builder builder = new AnvilGUI.Builder();
-				builder.plugin(ArtMap.instance()).text("Title?").onClick((slot, snapshot) -> {
+				builder.plugin(ArtMap.instance()).text("Title?").onClose(snapshot -> session.closeSaveDialog()).onClick((slot, snapshot) -> {
 					//ignore anything that isnt the output slot
 					if(slot != AnvilGUI.Slot.OUTPUT) {
 						return Collections.emptyList();
@@ -108,6 +118,7 @@ public class ArtistHandler implements IArtistHandler {
 					}
 					Easel easel = session.getEasel();
 					ArtMap.instance().getScheduler().SYNC.run(() -> {
+						if (stopped || artists.get(sender.getUniqueId()) != session || !session.isActive()) return;
 						try {
 							Canvas canvas = Canvas.getCanvas(easel.getItem()).orElseThrow(()-> new ArtMapException("Failed to retrieve canvas!"));
 							MapArt art1 = ArtMap.instance().getArtDatabase().saveArtwork(canvas, title, sender);
@@ -134,6 +145,7 @@ public class ArtistHandler implements IArtistHandler {
 
 	public void addPlayer(final Player player, Easel easel, Map map, int yawOffset)
 			throws ReflectiveOperationException, SQLException, IOException {
+		if (stopped || containsPlayer(player)) return;
 		ArtSession session = new ArtSession(player, easel, map, yawOffset);
 		if (session.start(player)) {
 			ArtMap.instance().getProtocolManager().getPacketReceiver().injectPlayer(player);
@@ -203,7 +215,9 @@ public class ArtistHandler implements IArtistHandler {
 	}
 
 	public void stop() {
+		stopped = true;
 		clearPlayers();
+		artists.clear();
 		PacketReceiver packetReceiver = getPacketReceiver();
 		if (packetReceiver != null) {
 			packetReceiver.close();

@@ -47,3 +47,17 @@ importDelay: 250
 
 #Blacklist - Comma separated list of commands that players can't use while at an easel
 blacklist:
+# Experimental Bedrock first-person projection. Restart/re-enter the easel after changing settings.
+# Disabled until a real client has been calibrated; Java always uses the existing lookup tables.
+# Geyser-Spigot or backend Floodgate must expose the player's UUID through its documented API.
+# Remote Geyser without backend Floodgate data cannot be detected here.
+bedrockCursor:
+  ray-projection: false
+  diagnostics: false # at most one sample per session every two seconds; includes world coordinates
+  # All distances are blocks. Start at zero; never copy an unmeasured correction from another server.
+  eye-up: 0.0       # positive raises the Bukkit eye baseline
+  eye-right: 0.0    # positive moves the baseline to the right when viewing the canvas
+  eye-forward: 0.0  # positive moves the baseline towards the canvas
+  plane-offset: 0.0 # positive moves the frame-centred plane out towards the viewer
+  canvas-width: 1.0
+  canvas-height: 1.0

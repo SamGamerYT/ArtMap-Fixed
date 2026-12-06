@@ -52,7 +52,7 @@ public enum EaselPart {
 
 	public static BlockFace getFacing(double yaw) {
 
-		switch ((int) yaw) {
+		switch ((int) ((yaw % 360 + 360) % 360)) {
 		case 0:
 			return BlockFace.SOUTH;
 		case 90:
@@ -78,6 +78,7 @@ public enum EaselPart {
 			return 180;
 
 		case WEST:
+			return -90;
 		case EAST:
 			return 90;
 		
