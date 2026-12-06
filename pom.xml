@@ -5,7 +5,7 @@
 	<modelVersion>4.0.0</modelVersion>
 	<groupId>com.gitlab.blockstack</groupId>
 	<artifactId>ArtMap-parent</artifactId>
-	<version>3.9.28</version>
+	<version>3.9.31</version>
 	<description>Make pixel art!</description>
 	<packaging>pom</packaging>
 
@@ -13,6 +13,7 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<maven.compiler.source>17</maven.compiler.source>
 		<maven.compiler.target>17</maven.compiler.target>
+		<maven.compiler.release>17</maven.compiler.release>
 		<jacoco.version>0.8.15</jacoco.version>
 		<!-- Set to true by the it-coverage profile: its classes are instrumented, so the unit report cannot run. -->
 		<jacoco.report.skip>false</jacoco.report.skip>
@@ -99,10 +100,19 @@
 
 	<dependencyManagement>
 		<dependencies>
+			<!-- Align Jupiter, Vintage and Platform: the retained JUnit 4 regressions otherwise
+			     pull Platform 1.11 alongside upstream's Jupiter 5.14 and prevent test discovery. -->
+			<dependency>
+				<groupId>org.junit</groupId>
+				<artifactId>junit-bom</artifactId>
+				<version>5.14.4</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
 			<dependency>
 				<groupId>com.gitlab.blockstack</groupId>
 				<artifactId>ArtMap-api</artifactId>
-				<version>3.9.28</version>
+				<version>3.9.31</version>
 			</dependency>
 		</dependencies>
 	</dependencyManagement>
@@ -142,6 +152,14 @@
 	</issueManagement>
 
 	<profiles>
+		<profile>
+			<id>jdk17</id>
+			<properties><maven.compiler.release>17</maven.compiler.release></properties>
+		</profile>
+		<profile>
+			<id>jdk21</id>
+			<properties><maven.compiler.release>21</maven.compiler.release></properties>
+		</profile>
 		<!-- Integration coverage: offline-instrument the classes before shade re-serialises them and before Paper can
 		     remap them, so probes hit at runtime report under the compiled classes' ids and merge with the unit exec. -->
 		<profile>
