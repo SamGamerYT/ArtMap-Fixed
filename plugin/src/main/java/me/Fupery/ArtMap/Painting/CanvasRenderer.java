@@ -24,6 +24,32 @@ public class CanvasRenderer extends MapRenderer implements ICanvasRenderer {
     private AtomicBoolean active;
     private Cursor cursor;
     private CanvasProjection.Hit projected;
+    private StrokeWrites strokeWrites;
+
+    static final class StrokeWrites {
+        int count;
+        int firstX = -1;
+        int firstY = -1;
+        boolean aimWritten;
+        private final byte[] aim;
+
+        StrokeWrites(byte[] aim) { this.aim = aim; }
+
+        void add(int x, int y) {
+            if (count++ == 0) {
+                firstX = x;
+                firstY = y;
+            }
+            if (aim != null && x == aim[0] && y == aim[1]) aimWritten = true;
+        }
+    }
+
+    StrokeWrites startTracingStroke() {
+        strokeWrites = new StrokeWrites(getCurrentPixel());
+        return strokeWrites;
+    }
+
+    void stopTracingStroke() { strokeWrites = null; }
 
     CanvasRenderer(Map map, int yawOffset) {
         this.map = map;
@@ -66,6 +92,7 @@ public class CanvasRenderer extends MapRenderer implements ICanvasRenderer {
     public void addPixel(int x, int y, byte colour) {
         pixelBuffer[x][y] = colour;
         dirtyPixels.add(new byte[]{((byte) x), ((byte) y)});
+        if (strokeWrites != null) strokeWrites.add(x, y);
     }
 
     public byte getPixel(int x, int y) {

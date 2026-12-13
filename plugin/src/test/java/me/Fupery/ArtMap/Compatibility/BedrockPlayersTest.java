@@ -17,6 +17,9 @@ class BedrockPlayersTest {
     public static class Broken {
         public static Broken api() { throw new IllegalStateException("not enabled"); }
     }
+    public static class NotReady {
+        public static NotReady api() { return null; }
+    }
     @Test void absentAPIsAreOptional() {
         BedrockPlayers players=new BedrockPlayers(name->{throw new ClassNotFoundException(name);});
         assertFalse(players.isBedrock(BEDROCK)); assertFalse(players.isBedrock(JAVA)); assertFalse(players.isBedrock(null));
@@ -33,5 +36,13 @@ class BedrockPlayersTest {
         assertFalse(new BedrockPlayers(name->Broken.class).isBedrock(BEDROCK));
         assertFalse(new BedrockPlayers(name->String.class).isBedrock(BEDROCK));
         assertFalse(new BedrockPlayers(name->{throw new NoClassDefFoundError("optional");}).isBedrock(BEDROCK));
+    }
+
+    @Test void providerDiagnosticsDistinguishNotReadyNoMatchAndReflectionFailure() {
+        var late = new BedrockPlayers(name -> name.contains("geyser.api") ? NotReady.class : Floodgate.class);
+        assertEquals("Floodgate", late.detect(BEDROCK).provider());
+        assertEquals("Geyser=not ready; Floodgate=no match", late.detect(JAVA).reason());
+        assertTrue(new BedrockPlayers(name -> Broken.class).detect(JAVA).reason().contains("API error"));
+        assertEquals("Geyser", new BedrockPlayers(name -> Geyser.class).detect(BEDROCK).provider());
     }
 }

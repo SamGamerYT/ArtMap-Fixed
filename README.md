@@ -1,13 +1,13 @@
-# ArtMap-Fixed 3.9.31 - validation prerelease
+# ArtMap-Fixed 3.9.32 - Bedrock calibration prerelease
 
-This custom release integrates official ArtMap 3.9.30 while retaining the fork's compatibility
-and safe-shutdown fixes. It corrects rotation packet coverage, cursor state and cardinal yaw handling.
-The optional Bedrock ray projection and calibration settings are disabled by default: real Bedrock
-camera accuracy still needs manual validation. Geyser and Floodgate remain optional.
+This release builds on the official ArtMap 3.9.30 integration. Detected Bedrock painters with a
+fixed first-person crosshair can use `/art calibrate start` to measure a per-account correction
+and `/art calibrate use` to select it on a later mount. Legacy painting remains the default until
+a correction is selected. Geyser and Floodgate remain optional.
 
-See the [release notes](docs/release-3.9.31/RELEASE_NOTES.md),
-[cursor analysis](docs/release-3.9.31/BEDROCK_CURSOR_ANALYSIS.md), and
-[manual test/calibration guide](docs/release-3.9.31/MANUAL_TEST_GUIDE.md).
+See the [release notes](docs/release-3.9.32/RELEASE_NOTES.md),
+[camera investigation](docs/release-3.9.32/BEDROCK_CAMERA_ROOT_CAUSE.md), and
+[manual test guide](docs/release-3.9.32/MANUAL_TEST_GUIDE.md).
 The JDK21 distributable targets modern servers; use the Java runtime required by your server.
 The JDK17 distributable preserves the older core bytecode target. Exact tested environments and
 limitations are recorded in the audit; a Java bot test does not establish Bedrock camera accuracy.

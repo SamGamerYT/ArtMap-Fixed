@@ -13,20 +13,34 @@ public final class BedrockPlayers {
     BedrockPlayers(ClassLookup lookup) { this.lookup = lookup; }
 
     public boolean isBedrock(UUID uuid) {
-        return uuid != null && (query("org.geysermc.geyser.api.GeyserApi", "api", "isBedrockPlayer", uuid)
-                || query("org.geysermc.floodgate.api.FloodgateApi", "getInstance", "isFloodgatePlayer", uuid));
+        return detect(uuid).bedrock();
     }
 
-    private boolean query(String name, String accessor, String predicate, UUID uuid) {
+    public record Detection(String platform, String provider, String reason) {
+        public boolean bedrock() { return platform.equals("Bedrock"); }
+    }
+
+    public Detection detect(UUID uuid) {
+        if (uuid == null) return new Detection("Unknown", "none", "no player UUID");
+        String geyser = query("org.geysermc.geyser.api.GeyserApi", "api", "isBedrockPlayer", uuid);
+        if (geyser.equals("matched")) return new Detection("Bedrock", "Geyser", "local connection matched");
+        String floodgate = query("org.geysermc.floodgate.api.FloodgateApi", "getInstance", "isFloodgatePlayer", uuid);
+        if (floodgate.equals("matched")) return new Detection("Bedrock", "Floodgate", "connection matched");
+        return new Detection("Java/unknown", "none", "Geyser=" + geyser + "; Floodgate=" + floodgate);
+    }
+
+    private String query(String name, String accessor, String predicate, UUID uuid) {
         try {
             Class<?> api = lookup.find(name);
             Object instance = api.getMethod(accessor).invoke(null);
-            if (instance == null) return false;
+            if (instance == null) return "not ready";
             Method method = api.getMethod(predicate, UUID.class);
-            return Boolean.TRUE.equals(method.invoke(instance, uuid));
+            return Boolean.TRUE.equals(method.invoke(instance, uuid)) ? "matched" : "no match";
+        } catch (ClassNotFoundException absent) {
+            return "absent";
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             // An absent, disabled, incompatible or not-yet-ready API must not prevent Java painting.
-            return false;
+            return "API error (" + unavailable.getClass().getSimpleName() + ")";
         }
     }
 }

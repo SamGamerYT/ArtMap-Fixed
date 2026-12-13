@@ -14,6 +14,7 @@ import shutil
 import sqlite3
 import subprocess
 import time
+import zipfile
 
 
 def main():
@@ -28,6 +29,10 @@ def main():
     parser.add_argument("--port", type=int, default=25565)
     parser.add_argument("--rcon-port", type=int, default=25575)
     args = parser.parse_args()
+    with zipfile.ZipFile(args.plugin) as jar:
+        metadata = jar.read("plugin.yml").decode("utf-8")
+        plugin_version = next(line.split(":", 1)[1].strip().strip("'\"")
+                              for line in metadata.splitlines() if line.startswith("version:"))
     repo = Path(__file__).resolve().parent.parent
     work = Path(args.work_dir).resolve()
     if work.exists():
@@ -71,7 +76,7 @@ def main():
                 if server.poll() is not None:
                     raise RuntimeError("Server exited during startup; see server.log")
                 if "Done (" in data:
-                    if "Enabling ArtMap v3.9.31" not in data or "Disabling ArtMap" in data:
+                    if f"Enabling ArtMap v{plugin_version}" not in data or "Disabling ArtMap" in data:
                         raise RuntimeError("ArtMap did not enable; see server.log")
                     results["load"] = True
                     print("PASS load", args.version, flush=True)

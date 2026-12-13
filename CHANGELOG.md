@@ -1,5 +1,14 @@
 # Changelog
 
+## Release 3.9.32 - Bedrock calibration prerelease
+
+* Added mount-time platform and cursor-mode reporting, including Geyser and Floodgate API failures and legacy fallback reasons.
+* Bedrock projection now uses the latest valid ordered rotation packet and current mounted eye/frame geometry when the brush runs.
+* Added guided ten-target calibration with independent validation, an artwork-safe overlay, per-account profiles, explicit mount-time profile selection, cancellation and reset.
+* Added a bounded CSV trace with packet/stroke correlation, aim age, relative correction inputs, world geometry, target identifiers and observed brush writes.
+* Existing opt-in ray projection migrates to experimental projection. New configurations use legacy until a measured profile is selected. Java painting continues through the existing lookup tables.
+* A real 3.9.31 gameplay recording confirms visibly displaced painting. The one-cell acceptance criterion for 3.9.32 still requires real Bedrock testing. See the release manual.
+
 ## Release 3.9.31 - Bedrock validation prerelease (2026-12-06)
 
 * Integrated official ArtMap 3.9.30 at `372e0a79b5b00e96240ce446c0211e6d79b2485b` with a history-preserving merge.

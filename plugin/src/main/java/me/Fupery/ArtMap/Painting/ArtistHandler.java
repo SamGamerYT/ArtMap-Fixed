@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +42,8 @@ public class ArtistHandler implements IArtistHandler {
 
 	private final ConcurrentHashMap<UUID, ArtSession> artists;
 	private boolean stopped;
+	private final Set<String> reportedCursorStatuses = new HashSet<>();
+	private ArtSession tracedSession;
 
 	public ArtistHandler() {
 		artists = new ConcurrentHashMap<>();
@@ -52,6 +56,9 @@ public class ArtistHandler implements IArtistHandler {
 		ArtSession session = artists.get(sender.getUniqueId());
 		if (session != null && session.isActive()) {
 			PacketType type = packet.getType();
+			SessionCursor cursor = session.cursor();
+			String source = type == PacketType.INTERACT
+					? "USE_ENTITY_" + ((ArtistPacket.PacketInteract) packet).getInteraction() : type.name();
 
 			if (type == PacketType.LOOK) {
 				ArtistPacket.PacketLook packetLook = (ArtistPacket.PacketLook) packet;
@@ -60,22 +67,29 @@ public class ArtistHandler implements IArtistHandler {
 			} else if ((type == PacketType.ARM_ANIMATION || type == PacketType.INTERACT
 					&& ((ArtistPacket.PacketInteract) packet).getInteraction() == InteractType.ATTACK)
 					&& !session.acceptLeftClick(type)) {
+				cursor.record(sender, source, "deduplicated", null);
 				return type != PacketType.INTERACT;
+			} else if (cursor.calibrating() && (type == PacketType.INTERACT || type == PacketType.ARM_ANIMATION)) {
+				if (type == PacketType.ARM_ANIMATION || ((ArtistPacket.PacketInteract) packet).getInteraction() == InteractType.ATTACK)
+					cursor.confirm(sender, source);
+				else cursor.record(sender, source, "calibration_interaction_ignored", null);
+				return false;
 				// Handle Save brush
 			} else if ((type == PacketType.INTERACT || type == PacketType.ARM_ANIMATION) && ArtMaterial
 					.getCraftItemType(sender.getInventory().getItemInMainHand()) == ArtMaterial.PAINT_BRUSH) {
+				cursor.record(sender, source, "save_tool", null);
 				return this.handlePaintBrush(sender, session);
 			} else if (type == PacketType.ARM_ANIMATION) {
 				// Through MC 1.21.11 the client sent USE_ENTITY ATTACK for a canvas left-click; from 26.1 it only
 				// swings (26.3: punches, which arrives here as the same packet), so treat the swing as a click (#373).
 				// Trailing swings are absorbed by the brush cooldown.
-				session.paint(sender.getInventory().getItemInMainHand(), BrushAction.LEFT_CLICK);
+				session.paint(sender.getInventory().getItemInMainHand(), BrushAction.LEFT_CLICK, source);
 				session.sendMap(sender);
 				return true;
 			} else if (type == PacketType.INTERACT) {
 				InteractType click = ((ArtistPacket.PacketInteract) packet).getInteraction();
 				session.paint(sender.getInventory().getItemInMainHand(),
-						(click == InteractType.ATTACK) ? BrushAction.LEFT_CLICK : BrushAction.RIGHT_CLICK);
+						(click == InteractType.ATTACK) ? BrushAction.LEFT_CLICK : BrushAction.RIGHT_CLICK, source);
 				session.sendMap(sender);
 				return false;
 			}
@@ -151,6 +165,48 @@ public class ArtistHandler implements IArtistHandler {
 			ArtMap.instance().getProtocolManager().getPacketReceiver().injectPlayer(player);
 			artists.put(player.getUniqueId(), session);
 			session.setActive(true);
+			var cursor = session.cursor();
+			String status = cursor.status();
+			ArtMap plugin = ArtMap.instance();
+			if (plugin.getConfig().getBoolean("bedrockCursor.diagnostics", false)
+					|| cursor.hasFallback() && reportedCursorStatuses.add(status))
+				plugin.getLogger().info("ArtMap cursor " + status);
+		}
+	}
+
+	public void cursorCommand(Player player, String command, String action) {
+		if (stopped) return;
+		var session = getCurrentSession(player);
+		try {
+			if (command.equals("calibrate")) {
+				if (session == null || !session.isActive()) {
+					if (action.equals("reset")) {
+						new CalibrationStore(ArtMap.instance().getDataFolder().toPath().resolve("bedrock-calibration"))
+								.reset(player.getUniqueId());
+						player.sendMessage("Saved Bedrock calibration cleared.");
+					} else player.sendMessage("Mount an easel to inspect or calibrate your cursor.");
+					return;
+				}
+				session.cursor().detect(player);
+				session.cursor().calibrationCommand(player, action);
+			} else if (action.equals("stop") && tracedSession != null) {
+				tracedSession.cursor().stopTrace();
+				tracedSession = null;
+				player.sendMessage("Cursor trace saved to bedrock-cursor-trace.csv.");
+			} else if (action.equals("start") && session != null && session.isActive()) {
+				if (tracedSession != null && tracedSession.cursor().tracing()) {
+					player.sendMessage("A cursor trace is already active. Stop it before starting another.");
+					return;
+				}
+				tracedSession = session;
+				session.cursor().startTrace();
+				player.sendMessage("Recording up to " + CursorTrace.MAX_ROWS + " events. Stop or dismount to export.");
+			} else {
+				player.sendMessage("While mounted, use /art cursortrace start. Use /art cursortrace stop to export.");
+			}
+		} catch (IOException error) {
+			ArtMap.instance().getLogger().log(Level.WARNING, "ArtMap cursor file operation failed.", error);
+			player.sendMessage("Could not read or save cursor data. Check the server log.");
 		}
 	}
 
@@ -187,6 +243,7 @@ public class ArtistHandler implements IArtistHandler {
 			if (session.isActive())
 				session.end(player);
 		} finally {
+			if (tracedSession == session) tracedSession = null;
 			PacketReceiver receiver = getPacketReceiver();
 			if (receiver != null) receiver.uninjectPlayer(player);
 		}

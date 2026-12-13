@@ -2,6 +2,7 @@ package me.Fupery.ArtMap.Command;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.logging.Level;
 
@@ -176,6 +177,17 @@ public class CommandHandler implements CommandExecutor {
     public boolean onCommand(CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
 		// handle quoted arguements since spigot does not
 		String[] fixedArgs = fixQuotedArgs(args);
+		if (fixedArgs.length > 0) {
+			String subcommand = fixedArgs[0].toLowerCase(Locale.ROOT);
+			if (subcommand.equals("calibrate") || subcommand.equals("cursortrace")) {
+				String permission = subcommand.equals("calibrate") ? "artmap.artist" : "artmap.admin";
+				if (sender instanceof Player player && player.hasPermission(permission)) {
+					String action = fixedArgs.length == 2 ? fixedArgs[1].toLowerCase(Locale.ROOT) : "";
+					ArtMap.instance().getArtistHandler().cursorCommand(player, subcommand, action);
+				} else sender.sendMessage("This ArtMap command needs an in-game player with " + permission + ".");
+				return true;
+			}
+		}
 
 		if (fixedArgs.length > 0) {
 

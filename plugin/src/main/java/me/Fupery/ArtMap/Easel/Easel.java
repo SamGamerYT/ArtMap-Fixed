@@ -215,6 +215,11 @@ public class Easel {
         return itemFrame == null ? null : itemFrame.getLocation();
     }
 
+    public boolean isSeated(Player player) {
+        ArmorStand currentSeat = seat.get();
+        return currentSeat != null && currentSeat.equals(player.getVehicle());
+    }
+
     /**
      * Plays an effect at the easel.
      *

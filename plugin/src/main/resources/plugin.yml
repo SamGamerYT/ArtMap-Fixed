@@ -17,6 +17,8 @@ commands:
         <command> preview <title> : Preview an artwork
         <command> help : Display help
         <command> reload : Reloads the config
+        <command> calibrate <start|use|status|reset|cancel> : Measure or manage Bedrock aim
+        <command> cursortrace <start|stop> : Record a mounted test session
         <command> give <player> <easel|canvas|artwork:<title>> <amount> : Give a player ArtMap item(s)
 
 permissions:

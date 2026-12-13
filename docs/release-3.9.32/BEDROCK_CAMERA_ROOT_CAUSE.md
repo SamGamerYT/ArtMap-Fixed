@@ -1,0 +1,29 @@
+# Bedrock camera investigation
+
+## Incident evidence
+
+Inspected six frames from the local 18.47-second, 1280 × 720 gameplay recording. A first-person crosshair is visible and stays below newly accumulated red paint in representative frames while the view moves. The on-screen server counter shows roughly 19.9–20 TPS and 20–22 MSPT in those frames. The clip does not include platform diagnostics, effective config, provider versions, corresponding Java packet traces, timing of individual input events or a measured calibration grid. Device, control mode, pack and deployment topology remain unconfirmed. The clip and frames contain player and server details and are excluded from this package.
+
+[Geyser issue #6128](https://github.com/GeyserMC/Geyser/issues/6128) reports inaccurate ArtMap painting on Geyser 2.9.2-b1038 (2ba76f0). It records independent reproduction and leaves causality open.
+
+## Detection and cursor mode
+
+3.9.31 consulted optional APIs at session construction and enabled the ray only when the result was positive and `bedrockCursor.ray-projection` was true. The shipped setting was false, and an absent key defaulted to false. Missing classes, null API instances, reflection failures and provider no-match all collapsed into the same boolean. The live configuration and local/proxy API topology were unavailable during this investigation.
+
+3.9.32 checks after mounting and reports each provider's missing, unavailable, failed or no-match state when classification is unresolved. The status command can refresh a late provider result. Java-only installs and servers behind a proxy without provider data retain legacy painting. The local Geyser API works by matching an active connection UUID. Backend Floodgate behind a proxy requires Floodgate on the backend, forwarding with `send-floodgate-data` and matching keys. A remote Geyser instance with no backend provider data is indistinguishable from a Java connection here. [Geyser API](https://geysermc.org/wiki/geyser/getting-started-with-the-api/), [Floodgate proxy API](https://geysermc.org/wiki/floodgate/api/)
+
+## Geometry and input
+
+The reviewed test stack uses Geyser 2.12.1-b1318 (dad26db). ArtMap spawns an invisible regular armor stand for the seat and a separate small marker. VersionHandler provides the seat's across-block and vertical offsets for both platforms. Bukkit's feet and eye transform are server-side values for the mounted player. The Java client also computes its rendered rider perspective.
+
+Geyser creates an entity link and transmits rider metadata. Its armor stand nametag offset is conditional, and an unnamed invisible stand does not activate that particular displacement. This leaves translation of rider position and client-side camera construction as separate possibilities. [Passengers](https://github.com/GeyserMC/Geyser/blob/dad26db885a0a5ef53f244a4e1b635b5f275d7a2/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaSetPassengersTranslator.java), [Armor stands](https://github.com/GeyserMC/Geyser/blob/dad26db885a0a5ef53f244a4e1b635b5f275d7a2/core/src/main/java/org/geysermc/geyser/entity/type/living/ArmorStandEntity.java)
+
+Geyser converts a Java hanging entity into a direction-specific Bedrock frame block/block entity at integer coordinates. The visible map surface comes from Bedrock's renderer. Its depth, rendered size and centre can therefore differ from the Java frame entity parameters. Geyser's documented public API gives connection information and camera controls. The review found no API contract providing the exact rendered mounted crosshair ray. [Item frame translation](https://github.com/GeyserMC/Geyser/blob/dad26db885a0a5ef53f244a4e1b635b5f275d7a2/core/src/main/java/org/geysermc/geyser/entity/type/ItemFrameEntity.java), [Geyser API](https://geysermc.org/wiki/geyser/geyser-api/)
+
+In the reviewed Geyser implementation, auth input item interactions and the missed-swing punch path can run before movement rotation is translated. The forwarded Java action does not carry the corresponding Bedrock input tick or its camera rotation. Touch interaction rotation is separately retained inside Geyser. Movement conversion forwards regular rotation when it changes, unwraps Bedrock yaw for Java and can omit rotation in stationary packets. [Auth input](https://github.com/GeyserMC/Geyser/blob/dad26db885a0a5ef53f244a4e1b635b5f275d7a2/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockPlayerAuthInputTranslator.java), [Movement](https://github.com/GeyserMC/Geyser/blob/dad26db885a0a5ef53f244a4e1b635b5f275d7a2/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/input/BedrockMovePlayer.java)
+
+The conspicuous vertical displacement is consistent with an eye/plane mismatch. Horizontal origin, effective depth, surface scale and stale aim can also contribute. No seat geometry was changed because the available evidence cannot isolate the rendered seat from the surface or the forwarded angle. Projection refreshes Bukkit geometry before each eligible action and never predicts a future packet. During measurement, the explicit swing confirms only a target reached after a fresh change in aim followed by at least 200 ms of settled rotation. There is no delayed or replayed normal stroke.
+
+## Table boundaries
+
+`PixelTableManager.buildTables(plugin)` selects factor 4 on the production entry point. DataTables also ships factors 1 and 2, whose legacy tables have previously identified terminal interval irregularities. Projection does its own rectangle and quantization checks, and factor 1, 2 and 4 are covered by projection tests. The optional raw legacy table data was left intact because the production legacy path uses factor 4 and the projected/calibrated paths do not read those table boundaries.
