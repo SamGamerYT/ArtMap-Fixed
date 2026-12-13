@@ -9,8 +9,9 @@ See the [release notes](docs/release-3.9.32/RELEASE_NOTES.md),
 [camera investigation](docs/release-3.9.32/BEDROCK_CAMERA_ROOT_CAUSE.md), and
 [manual test guide](docs/release-3.9.32/MANUAL_TEST_GUIDE.md).
 The JDK21 distributable targets modern servers; use the Java runtime required by your server.
-The JDK17 distributable preserves the older core bytecode target. Exact tested environments and
-limitations are recorded in the audit; a Java bot test does not establish Bedrock camera accuracy.
+The JDK17 distributable preserves the older core bytecode target. Its version-specific shaded
+AnvilGUI wrappers include Java 21 bytecode for newer Minecraft versions. Use the runtime required
+by your server. The audit records the exact tested environments and remaining Bedrock checks.
 
 ![ArtMap](http://puu.sh/kRWAF/2c81256338.jpg)
 

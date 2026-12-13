@@ -41,16 +41,24 @@ def main():
     for source, target in ((args.server, "server.jar"), (args.plugin, "plugins/ArtMap.jar"),
                            (args.protocol_lib, "plugins/ProtocolLib.jar")):
         shutil.copy2(Path(source).resolve(), work / target)
+    names = {Path(source).name for source in args.extra_plugin}
+    geyser = "Geyser-Spigot.jar" in names
+    floodgate = "floodgate-spigot.jar" in names
+    geyser_auth = "floodgate" if floodgate else "online"
+    extra_checksums = {}
     for source in args.extra_plugin:
         source = Path(source).resolve()
         shutil.copy2(source, work / "plugins" / source.name)
+        extra_checksums[source.name] = hashlib.sha256(source.read_bytes()).hexdigest()
         if source.name == "Geyser-Spigot.jar":
             # Keep the optional Bedrock test listener private as well as the Java/RCON listeners.
             folder = work / "plugins/Geyser-Spigot"
             folder.mkdir(exist_ok=True)
             (folder / "config.yml").write_text(
                 f"bedrock:\n  address: 127.0.0.1\n  port: {19132 + args.port - 25565}\n"
-                f"remote:\n  address: 127.0.0.1\n  port: {args.port}\n  auth-type: online\n"
+                "  signaling:\n    stun-discovery: false\n"
+                f"remote:\n  address: 127.0.0.1\n  port: {args.port}\n  auth-type: {geyser_auth}\n"
+                f"java:\n  auth-type: {geyser_auth}\n"
                 "metrics:\n  enabled: false\nconfig-version: 4\n")
     (work / "eula.txt").write_text("eula=true\n")
     (work / "server.properties").write_text(
@@ -63,7 +71,10 @@ def main():
                "plugin_artifact": Path(args.plugin).name,
                "plugin_sha256": hashlib.sha256(Path(args.plugin).read_bytes()).hexdigest(),
                "server_sha256": hashlib.sha256(Path(args.server).read_bytes()).hexdigest(),
-               "protocollib_sha256": hashlib.sha256(Path(args.protocol_lib).read_bytes()).hexdigest()}
+               "protocollib_sha256": hashlib.sha256(Path(args.protocol_lib).read_bytes()).hexdigest(),
+               "extra_plugin_sha256": extra_checksums}
+    if geyser:
+        results["geyser_auth"] = geyser_auth
     with (work / "server.log").open("w", encoding="utf-8") as log:
         debug = [f"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:{args.debug_port}"] if args.debug_port else []
         server = subprocess.Popen([args.java, *debug, "-Xms512M", "-Xmx1536M", "-jar", "server.jar", "--nogui"],
@@ -75,15 +86,23 @@ def main():
                 data = (work / "server.log").read_text(encoding="utf-8", errors="replace")
                 if server.poll() is not None:
                     raise RuntimeError("Server exited during startup; see server.log")
-                if "Done (" in data:
+                if 'For help, type "help"' in data or 'For help, type “help”' in data:
                     if f"Enabling ArtMap v{plugin_version}" not in data or "Disabling ArtMap" in data:
                         raise RuntimeError("ArtMap did not enable; see server.log")
+                    if geyser and "Run /geyser help for help!" not in data:
+                        time.sleep(1)
+                        continue
+                    if floodgate and "Enabling floodgate v" not in data:
+                        raise RuntimeError("Floodgate did not enable; see server.log")
                     results["load"] = True
                     print("PASS load", args.version, flush=True)
                     break
                 time.sleep(1)
             else:
                 raise RuntimeError("Server startup timed out")
+            if args.smoke_only and geyser:
+                # Allow plugin startup tasks to finish before testing shutdown.
+                time.sleep(5)
             if not args.smoke_only:
                 env = {**os.environ, "MC_HOST": "127.0.0.1", "MC_VERSION": args.version,
                        "MC_PORT": str(args.port), "RCON_PORT": str(args.rcon_port), "RCON_PASSWORD": "artmap-e2e"}

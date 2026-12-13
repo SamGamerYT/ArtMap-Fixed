@@ -43,8 +43,10 @@ def artifact(path, expected_major):
             raise SystemExit(f"Wrong internal version: {path.name}")
         if struct.unpack(">H", jar.read("me/Fupery/ArtMap/ArtMap.class")[6:8])[0] != expected_major:
             raise SystemExit(f"Wrong class target: {path.name}")
+        class_majors = Counter(struct.unpack(">H", jar.read(n)[6:8])[0]
+                               for n in names if n.endswith(".class"))
         return {"filename": path.name, "size": path.stat().st_size, "sha256": digest,
-                "core_class_major": expected_major}, plugin, jar.read("config.yml")
+                "core_class_major": expected_major, "packaged_class_majors": dict(sorted(class_majors.items()))}, plugin, jar.read("config.yml")
 
 
 def run_passed(run, phases=()):
@@ -121,6 +123,12 @@ def main():
         result = runtime.get(required, {})
         if not run_passed(result, BASELINE_PHASES) or result.get("plugin_sha256") != artifacts[label]["sha256"]:
             raise SystemExit(f"Required final artifact runtime result failed or missing: {required}")
+    for required, authentication in (("purpur-26.2-java", None), ("purpur-26.2-geyser", "online"),
+                                     ("purpur-26.2-floodgate", "floodgate")):
+        result = runtime.get(required, {})
+        if (not run_passed(result) or result.get("plugin_sha256") != artifacts["JDK21"]["sha256"]
+                or result.get("geyser_auth") != authentication):
+            raise SystemExit(f"Required final artifact startup smoke failed or missing: {required}")
 
     status = {"baseline": git("rev-parse", PREVIOUS + "^{commit}").decode().strip(),
               "upstream": git("rev-parse", UPSTREAM + "^{commit}").decode().strip(),
