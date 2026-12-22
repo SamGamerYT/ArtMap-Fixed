@@ -1,0 +1,8 @@
+name: ArtMapLifecycleProbe
+version: 1.0
+main: artmap.integration.LifecycleProbe
+api-version: "1.13"
+depend: [ProtocolLib]
+commands:
+  artmaplifecyclesample:
+    permission: artmaplifecyclesample.console

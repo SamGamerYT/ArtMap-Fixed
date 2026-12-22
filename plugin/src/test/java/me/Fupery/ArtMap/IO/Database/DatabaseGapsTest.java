@@ -341,10 +341,9 @@ public class DatabaseGapsTest extends PluginTestSupport {
     }
 
     @Test
-    @DisplayName("a database file that cannot be created yields no connection")
+    @DisplayName("a database file that cannot be created propagates a SQL failure")
     public void unwritableDatabaseFile() {
         SQLiteDatabase broken = new SQLiteDatabase(new File(ArtMap.instance().getDataFolder(), "no/such/dir/Art.db"));
-        assertNull(broken.getConnection());
-        assertTrue(logged.stream().anyMatch(r -> r.getMessage().contains("File write error")));
+        org.junit.jupiter.api.Assertions.assertThrows(java.sql.SQLException.class, broken::getConnection);
     }
 }

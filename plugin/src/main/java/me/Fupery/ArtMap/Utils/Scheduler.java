@@ -12,38 +12,81 @@ import org.bukkit.scheduler.BukkitTask;
 
 
 public class Scheduler {
-    //todo add checks that ArtMap isn't disabled
+    private final Object workers = new Object();
+    private int running;
+    private volatile boolean stopped;
+
+    private Runnable track(Runnable action) {
+        return () -> {
+            synchronized (workers) {
+                if (stopped) return;
+                running++;
+            }
+            try {
+                action.run();
+            } finally {
+                synchronized (workers) {
+                    running--;
+                    workers.notifyAll();
+                }
+            }
+        };
+    }
+
+    public void stop() {
+        synchronized (workers) {
+            stopped = true;
+        }
+        Bukkit.getScheduler().cancelTasks(plugin);
+        boolean interrupted = false;
+        synchronized (workers) {
+            while (running > 0) {
+                try {
+                    workers.wait();
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+    }
     private final ArtMap plugin;
     public TaskScheduler SYNC = new TaskScheduler() {
         @Override
         public BukkitTask run(Runnable runnable) {
+            if (stopped) return null;
             return Bukkit.getScheduler().runTask(plugin, runnable);
         }
 
         @Override
         public BukkitTask runLater(Runnable runnable, int delay) {
+            if (stopped) return null;
             return Bukkit.getScheduler().runTaskLater(plugin, runnable, delay);
         }
 
         @Override
         public BukkitTask runTimer(Runnable runnable, int startDelay, int period) {
+            if (stopped) return null;
             return Bukkit.getScheduler().runTaskTimer(plugin, runnable, startDelay, period);
         }
     };
     public TaskScheduler ASYNC = new TaskScheduler() {
         @Override
         public BukkitTask run(Runnable runnable) {
-            return Bukkit.getScheduler().runTaskAsynchronously(plugin, runnable);
+            if (stopped) return null;
+            return Bukkit.getScheduler().runTaskAsynchronously(plugin, track(runnable));
         }
 
         @Override
         public BukkitTask runLater(Runnable runnable, int delay) {
-            return Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, runnable, delay);
+            if (stopped) return null;
+            return Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, track(runnable), delay);
         }
 
         @Override
         public BukkitTask runTimer(Runnable runnable, int startDelay, int period) {
-            return Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, runnable, startDelay, period);
+            if (stopped) return null;
+            return Bukkit.getScheduler().runTaskTimerAsynchronously(plugin, track(runnable), startDelay, period);
         }
     };
 

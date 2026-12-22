@@ -13,6 +13,10 @@ public enum ArtMaterial {
     private CustomItem artItem;
 
     public static void setupRecipes() {
+        setupRecipes(CustomItem::addRecipe);
+    }
+
+    static void setupRecipes(java.util.function.Consumer<CustomItem> register) {
         EASEL.artItem = new ArtItem.CraftableItem("EASEL", Material.ARMOR_STAND, ArtItem.EASEL_KEY)
 				.name(Lang.RECIPE_EASEL_NAME).tooltip(Lang.Array.RECIPE_EASEL);
 
@@ -45,7 +49,7 @@ public enum ArtMaterial {
                 .name(Lang.ITEM_NAME_SPONGE)
                 .tooltip(Lang.Array.TOOL_SPONGE);
 
-        for (ArtMaterial material : values()) material.artItem.addRecipe();
+        for (ArtMaterial material : values()) register.accept(material.artItem);
     }
 
     public static ArtMaterial getCraftItemType(ItemStack item) {

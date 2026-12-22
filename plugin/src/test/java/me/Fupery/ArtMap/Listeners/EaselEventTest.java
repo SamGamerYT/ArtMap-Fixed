@@ -40,6 +40,7 @@ public class EaselEventTest extends PluginTestSupport {
     public void freshActors() {
         mocks.resetMockPlayerPermissions();
         player = preparePlayer(mocks.getRandomMockPlayers(1)[0]);
+        org.mockito.Mockito.clearInvocations(player, player.getInventory());
         when(player.hasPermission("artmap.artist")).thenReturn(true);
         easel = mock(Easel.class);
         // Build the stack BEFORE stubbing: touching the mocked ItemFactory between

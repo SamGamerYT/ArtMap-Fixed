@@ -269,6 +269,7 @@ public class MockUtil {
          // Mock ArtMap ArtMap.instance().
          ArtMap mockArtmap = mock(ArtMap.class);
          ArtMap.setInstance(mockArtmap);
+         when(mockArtmap.getMapRenderers()).thenReturn(new me.Fupery.ArtMap.IO.Database.MapRenderers());
          //mock compatManger
          CompatibilityManager mockCompatibilityManager = mock(CompatibilityManager.class);
          when(mockArtmap.getCompatManager()).thenReturn(mockCompatibilityManager);

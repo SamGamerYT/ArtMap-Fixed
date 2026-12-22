@@ -154,9 +154,21 @@ async function paint() {
 
   // 2. Mount a canvas with "interact at" (use_entity mouse=2): ArtMap's mount logic runs on
   // PlayerInteractAtEntityEvent, and a plain interact reaches it with a null clicker.
+  await rconLog(`tp ${BOT_NAME} ${origin.x + .5} ${origin.y} ${origin.z - .5} 180 0`);
+  await sleep(600);
   await bot.equip(canvasItem, 'hand');
-  await interactAtEasel(easel);
-  await sleep(1000);
+  const { x, y, z } = easel.position;
+  let mountedCanvas = false;
+  for (let attempt = 0; attempt < 8 && !mountedCanvas; attempt++) {
+    await interactAtEasel(easel);
+    await sleep(400);
+    const item = await rcon.send(`data get entity @e[type=item_frame,x=${x},y=${y},z=${z},distance=..3,sort=nearest,limit=1] Item.id`);
+    mountedCanvas = /minecraft:filled_map/.test(item);
+  }
+  if (!mountedCanvas) {
+    await describeEasel(easel);
+    throw new Error('the test canvas did not reach the frame');
+  }
 
   // 3. Ride: right-click again holding the dye. Re-click and poll; fixed delays are flaky in CI. The client's
   // bot.vehicle can lag or stay unset, so the server's own RootVehicle tag is the authority (as in regression.js).

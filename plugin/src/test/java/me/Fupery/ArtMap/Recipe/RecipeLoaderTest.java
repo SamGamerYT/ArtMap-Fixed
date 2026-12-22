@@ -11,12 +11,9 @@ import java.io.File;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 
 import org.bukkit.Material;
-import org.bukkit.inventory.Recipe;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -122,19 +119,38 @@ public class RecipeLoaderTest extends PluginTestSupport {
     }
 
     @Test
-    @DisplayName("unloading removes only the recipes whose result is an ArtMap item")
-    public void unloadRemovesOnlyArtMapRecipes() {
-        Recipe easel = mock(Recipe.class);
-        when(easel.getResult()).thenReturn(ArtMaterial.EASEL.getItem());
-        Recipe stone = mock(Recipe.class);
-        org.bukkit.inventory.ItemStack stoneStack = item(Material.STONE);
-        when(stone.getResult()).thenReturn(stoneStack);
-        List<Recipe> registered = new ArrayList<>(List.of(easel, stone));
-        when(mocks.getMockServer().recipeIterator()).thenAnswer(i -> registered.iterator());
-
-        loader.loadRecipes();
-        loader.unloadRecipes();
-
-        assertEquals(List.of(stone), registered);
+    @DisplayName("unloading removes only keys successfully registered by this loader")
+    public void unloadRemovesOnlyArtMapRecipes() throws Exception {
+        var plugin = ArtMap.instance();
+        var server = mocks.getMockServer();
+        when(plugin.getName()).thenReturn("ArtMap");
+        RecipeLoader owned = org.mockito.Mockito.spy(loader);
+        for (String name : new String[] {"EASEL", "CANVAS", "PAINT_BRUSH"}) {
+            var recipe = new SimpleRecipe.Shapeless(name.toLowerCase(java.util.Locale.ROOT));
+            recipe.add(new Ingredient.WrappedMaterial(Material.STICK, 1));
+            org.mockito.Mockito.doReturn(recipe).when(owned).getRecipe(name);
+        }
+        when(plugin.getRecipeLoader()).thenReturn(owned);
+        var accepted = new java.util.HashSet<org.bukkit.NamespacedKey>();
+        when(server.addRecipe(org.mockito.ArgumentMatchers.any())).thenAnswer(invocation -> {
+            org.bukkit.Keyed recipe = invocation.getArgument(0);
+            return accepted.add(recipe.getKey());
+        });
+        try {
+            owned.loadRecipes();
+            assertEquals(3, accepted.size());
+            org.mockito.Mockito.clearInvocations(server);
+            owned.unloadRecipes();
+            owned.unloadRecipes();
+            var removed = org.mockito.Mockito.mockingDetails(server).getInvocations().stream()
+                    .filter(call -> call.getMethod().getName().equals("removeRecipe"))
+                    .map(call -> call.getArgument(0, org.bukkit.NamespacedKey.class)).toList();
+            assertEquals(3, removed.size());
+            assertEquals(accepted, new java.util.HashSet<>(removed));
+        } finally {
+            when(plugin.getRecipeLoader()).thenReturn(mock(RecipeLoader.class));
+            org.mockito.Mockito.doReturn(false).when(server).addRecipe(org.mockito.ArgumentMatchers.any());
+            ArtMaterial.setupRecipes();
+        }
     }
 }

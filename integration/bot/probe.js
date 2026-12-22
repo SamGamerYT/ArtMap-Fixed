@@ -57,7 +57,7 @@ export async function stage(bot, name, origin) {
 // Summon a fresh empty item frame on the -z face of the wall and return its pos.
 export async function spawnFrame(origin, dx = 0, invulnerable = true) {
   const pos = new Vec3(origin.x + dx, origin.y + 1, origin.z + 2);
-  await rc(`kill @e[type=item_frame,distance=..12]`, true);
+  await rc(`execute positioned ${pos.x} ${pos.y} ${pos.z} run kill @e[type=item_frame,distance=..0.75]`, true);
   await sleep(300);
   // Facing 2 = north: front toward the player, attached to the wall at +z. Invulnerable by default, but the
   // ATTACK probe needs a breakable frame or "nothing happened" is indistinguishable from "cancelled".
@@ -69,8 +69,11 @@ export async function spawnFrame(origin, dx = 0, invulnerable = true) {
 
 // True if the item frame currently holds an item (RCON is the source of truth --
 // the client's view can lag or be desynced by a cancelled packet).
-export async function frameHasItem() {
-  const reply = await rc(`data get entity @e[type=item_frame,limit=1] Item`, true);
+export async function frameHasItem(position) {
+  const selector = position
+    ? `@e[type=item_frame,x=${position.x},y=${position.y},z=${position.z},distance=..1.25,sort=nearest,limit=1]`
+    : '@e[type=item_frame,limit=1]';
+  const reply = await rc(`data get entity ${selector} Item`, true);
   return /Item:\s*\{/.test(reply) || /\bid:\s*"minecraft:/.test(reply);
 }
 
@@ -86,7 +89,8 @@ export async function tryFillFrame(bot, framePos, itemName = 'stone_button', att
 
   for (let i = 0; i < attempts; i++) {
     const frame = Object.values(bot.entities)
-      .filter((e) => e.name === 'item_frame' || e.displayName === 'Item Frame')
+      .filter((e) => (e.name === 'item_frame' || e.displayName === 'Item Frame')
+        && e.position.distanceTo(framePos) < 1.25)
       .sort((a, b) => a.position.distanceTo(framePos) - b.position.distanceTo(framePos))[0];
     if (!frame) { console.log(`  probe ${i}: no frame entity visible`); await sleep(500); continue; }
     await withTimeout(bot.lookAt(frame.position, true), 5000, 'lookAt').catch((e) => console.log('  lookAt:', e.message));
@@ -94,7 +98,7 @@ export async function tryFillFrame(bot, framePos, itemName = 'stone_button', att
     try { await withTimeout(Promise.resolve(bot.activateEntity(frame)), 5000, 'activateEntity'); }
     catch (e) { console.log(`  probe ${i}: activate: ${e.message}`); }
     await sleep(500);
-    const got = await frameHasItem();
+    const got = await frameHasItem(framePos);
     console.log(`  probe ${i}: frameHasItem=${got}`);
     if (got) return true;
   }

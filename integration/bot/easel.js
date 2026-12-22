@@ -79,12 +79,22 @@ export async function mountCanvasAndRide(bot, easel) {
   const canvasItem = bot.inventory.items().find((i) => i.name === 'paper');
   if (!canvasItem) throw new Error('no canvas item');
   await bot.equip(canvasItem, 'hand');
+  const hasCanvas = await H.waitUntil(async () => {
+    const held = await H.rc(`data get entity ${bot.username} SelectedItem.id`, true);
+    return /minecraft:paper/.test(held);
+  }, 3000);
+  if (!hasCanvas) throw new Error('the server did not see the canvas in the main hand');
   // Confirm the canvas reached the frame before changing to a dye. A single dropped initial
   // interaction otherwise leaves all subsequent mount retries clicking an empty frame with dye.
   let mountedCanvas = false;
   let frameState = '';
-  for (let attempt = 0; attempt < 5 && !mountedCanvas; attempt++) {
-    await interactAtEasel(bot, easel);
+  for (let attempt = 0; attempt < 8 && !mountedCanvas; attempt++) {
+    if (attempt % 2 === 0) {
+      await interactAtEasel(bot, easel);
+    } else {
+      const hit = easel.position.offset(0, 1.0, 0);
+      await H.withTimeout(bot.activateEntityAt(easel, hit), 1200, 'canvas placement').catch(() => {});
+    }
     await H.sleep(400);
     const p = easel.position;
     frameState = await H.rc(`execute positioned ${p.x} ${p.y + 1} ${p.z} run data get entity @e[type=item_frame,sort=nearest,limit=1,distance=..3] Item`, true);

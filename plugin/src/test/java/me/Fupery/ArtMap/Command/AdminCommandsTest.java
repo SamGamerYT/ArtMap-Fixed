@@ -266,6 +266,7 @@ public class AdminCommandsTest extends PluginTestSupport {
     @DisplayName("test -create makes the requested number of artworks")
     public void testCreate() throws Exception {
         when(database.createMap()).thenAnswer(i -> new Map(nextMapId++));
+        when(ArtMap.instance().isEnabled()).thenReturn(true);
         dispatch(admin, "test", "-create", "3");
         verify(database, times(3)).saveArtwork(any(MapArt.class), any(CompressedMap.class));
 

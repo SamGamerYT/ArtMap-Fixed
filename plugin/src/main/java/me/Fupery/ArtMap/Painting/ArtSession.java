@@ -49,6 +49,7 @@ public class ArtSession implements IArtSession {
     private final SessionCursor sessionCursor;
     private boolean closed;
     private boolean saveDialogOpen;
+    private net.wesjd.anvilgui.AnvilGUI saveDialog;
     private PacketType pendingClickPartner;
     private long partnerDeadline;
     private Brush currentBrush;
@@ -189,7 +190,14 @@ public class ArtSession implements IArtSession {
         saveDialogOpen = true;
         return true;
     }
-    void closeSaveDialog() { saveDialogOpen = false; }
+    void setSaveDialog(net.wesjd.anvilgui.AnvilGUI dialog) {
+        saveDialog = dialog;
+    }
+
+    void closeSaveDialog() {
+        saveDialogOpen = false;
+        saveDialog = null;
+    }
 
     private void addKit(Player player) {
         PlayerInventory pInv = player.getInventory();
@@ -273,21 +281,14 @@ public class ArtSession implements IArtSession {
         if (closed) return;
         closed = true;
         active = false;
-        saveDialogOpen = false;
-        try {
-            sessionCursor.close(player);
-        } catch (RuntimeException cleanupFailure) {
-            ArtMap.instance().getLogger().log(Level.WARNING, "Could not close Bedrock cursor session.", cleanupFailure);
-        }
-        // isolate dismount housekeeping from the save so it can't block persisting
-        try {
-            //player.leaveVehicle();
-			player.teleport(player.getLocation().add(0, 0.25, 0 ));
-            removeKit(player);
-            easel.removeUser();
-        } catch (Exception e) {
-            ArtMap.instance().getLogger().log(Level.SEVERE, "Error dismounting player from easel.", e);
-        }
+        cleanUp("save dialog", () -> {
+            if (saveDialog != null) saveDialog.closeInventory();
+        });
+        closeSaveDialog();
+        cleanUp("cursor session", () -> sessionCursor.close(player));
+        cleanUp("dismount", () -> player.teleport(player.getLocation().add(0, 0.25, 0)));
+        cleanUp("painting kit", () -> removeKit(player));
+        cleanUp("easel seat and marker", easel::removeUser);
         try {
             canvas.stop();
             persistMap(true);
@@ -297,6 +298,14 @@ public class ArtSession implements IArtSession {
             ArtMap.instance().getLogger().log(Level.SEVERE, "Error saving painting on easel.", e);
         }
         // todo map renderer getting killed after save
+    }
+
+    private void cleanUp(String resource, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException e) {
+            ArtMap.instance().getLogger().log(Level.SEVERE, "Could not clean up " + resource, e);
+        }
     }
 
     public void persistMap(boolean resetRenderer) throws SQLException, IOException, NoSuchFieldException,

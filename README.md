@@ -1,8 +1,8 @@
-# ArtMap-Fixed 3.9.33 - Automatic Bedrock easel alignment
+# ArtMap-Fixed 3.9.34 - PlugManX lifecycle stability
 
 Install the appropriate shaded JAR and restart the server. On Minecraft 1.20.2 and newer, ArtMap automatically adjusts the easel seat for painters identified by local Geyser or backend Floodgate. Existing configurations need no edits. Bedrock players can mount and paint without using calibration commands.
 
-The [release audit](docs/release-3.9.33/AUDIT_REPORT.md) describes the seat geometry and validation limits. The JDK21 distributable uses Java 21 core bytecode. The JDK17 distributable preserves the older core target and still includes version-specific Java 21 AnvilGUI wrappers. Use the Java runtime required by your server.
+The [3.9.33 Bedrock validation report](docs/release-3.9.33/AUDIT_REPORT.md) describes the seat geometry and validation limits. The JDK21 distributable uses Java 21 core bytecode. The JDK17 distributable preserves the older core target and still includes version-specific Java 21 AnvilGUI wrappers. Use the Java runtime required by your server.
 
 ![ArtMap](http://puu.sh/kRWAF/2c81256338.jpg)
 

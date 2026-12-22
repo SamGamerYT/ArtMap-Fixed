@@ -43,7 +43,16 @@ public class PreviewManager {
     public void endAllPreviews() {
         // Iterate a copy: endPreview() removes from the map, and the scheduler can run the task on the same tick.
         for (UUID uuid : new java.util.ArrayList<>(activePreviews.keySet())) {
-            endPreview(uuid);
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) {
+                try {
+                    endPreview(player);
+                } catch (RuntimeException e) {
+                    ArtMap.instance().getLogger().log(java.util.logging.Level.SEVERE, "Could not end preview for " + uuid, e);
+                }
+            } else {
+                activePreviews.remove(uuid);
+            }
         }
     }
 

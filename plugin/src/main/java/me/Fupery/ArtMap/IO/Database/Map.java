@@ -59,10 +59,7 @@ public class Map {
             ArtMap.instance().getLogger().warning("MapView is null! :: " + this.getMapId());
             return;
         }
-        view.getRenderers().forEach(view::removeRenderer);
-        if (renderer != null) {
-            view.addRenderer(renderer);
-        }
+        ArtMap.instance().getMapRenderers().set(view, renderer);
     }
 
     public Map cloneMap() throws SQLException, IOException, NoSuchFieldException, IllegalAccessException {

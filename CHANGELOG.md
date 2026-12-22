@@ -1,5 +1,11 @@
 # Changelog
 
+## Release 3.9.34 - PlugManX lifecycle stability
+
+* Flush active paintings and restore player inventories, seats, save dialogs, menus, and previews during disable.
+* Drain ArtMap workers before releasing plugin resources. Close SQLite connections per operation and release ArtMap-owned packet listeners, recipes, map renderers, help topics, and serialization registrations on disable.
+* Keep PlugManX optional. Java painting alignment and automatic Bedrock seat correction continue to use the existing configuration.
+
 ## Release 3.9.33 - Automatic Bedrock easel alignment
 
 * Raise the easel seat for detected Bedrock painters on Minecraft 1.20.2 and newer by 0.24375 blocks to compensate for the difference between Java and Geyser rider attachment geometry.

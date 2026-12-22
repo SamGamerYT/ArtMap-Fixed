@@ -12,8 +12,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.text.MessageFormat;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,13 +45,14 @@ import me.Fupery.ArtMap.api.Exception.HeadFetchException;
 public class HeadsCache {
 	private static String					API_PROFILE_LINK	= "https://sessionserver.mojang.com/session/minecraft/profile/";
 
-	private static final Map<UUID, TextureData>	textureCache	= Collections.synchronizedMap( new HashMap<>());
+	private final Map<UUID, TextureData>	textureCache = new ConcurrentHashMap<>();
 	/** Name -> UUID for players never seen on this server; temporary until the DB schema stores names. */
-	private static final Map<String, UUID> nameToUUID = new ConcurrentHashMap<>();
-	private File						   cacheFile;
-	private ArtMap plugin;
+	private final Map<String, UUID> nameToUUID = new ConcurrentHashMap<>();
+	private final File cacheFile;
+	private final ArtMap plugin;
 	private volatile boolean stopped;
 	private volatile Thread prefetchThread;
+	private final Object prefetch = new Object();
 	private BukkitTask prefetchTask;
 
 	/** Loads the cache from disk */
@@ -69,15 +68,11 @@ public class HeadsCache {
 			this.loadCacheFile(cacheFile);
 		}
 
-		//init the cache
+		textureCache.forEach((uuid, data) -> nameToUUID.put(data.name, uuid));
 		if (prefetch) {
-			prefetchTask = plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin, this::initHeadCache
-			, plugin.getConfiguration().HEAD_PREFETCH_DELAY);
+			prefetchTask = plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin,
+					this::initHeadCache, plugin.getConfiguration().HEAD_PREFETCH_DELAY);
 		}
-		//int the nameToUUID
-		textureCache.entrySet().stream().forEach(entry -> 
-			nameToUUID.put(entry.getValue().name, entry.getKey())
-		);
 	}
 
 	public void updateCache(UUID playerId) {
@@ -85,20 +80,31 @@ public class HeadsCache {
 	}
 
 	private void initHeadCache() {
-		if (stopped) return;
-		prefetchThread = Thread.currentThread();
+		synchronized (prefetch) {
+			prefetchThread = Thread.currentThread();
+			try {
+				if (!stopped) prefetchArtists();
+			} finally {
+				prefetchThread = null;
+			}
+		}
+	}
+
+	private void prefetchArtists() {
 		int cached = 0;
 		int mojang = 0;
 		int server = 0;
 		int failed = 0;
 		int artistsCount = 0;
 		try {
-			List<UUID> artists = plugin.getArtDatabase().listArtists(UUID.randomUUID());
+			UUID placeholder = UUID.randomUUID();
+			List<UUID> artists = plugin.getArtDatabase().listArtists(placeholder);
 			artistsCount = artists.size();
 			plugin.getLogger().info(MessageFormat.format("Async load of {0} artists started. {1} retrieved from disk cache.", artists.size(), textureCache.size()));
-			// skip the first one since we dummied it
+			// listArtists includes the supplied UUID for the viewer, which is synthetic here.
 			for (UUID artist : artists) {
 				if (stopped) return;
+				if (artist.equals(placeholder)) continue;
 				//check cache
 				if(this.isHeadCached(artist)) {
 					cached++;
@@ -133,8 +139,6 @@ public class HeadsCache {
 			Thread.currentThread().interrupt();
 		} catch (Exception e) {
 			if (!stopped) plugin.getLogger().log(Level.SEVERE, "Exception during prefetch!",e);
-		} finally {
-			prefetchThread = null;
 		}
 		if (stopped) return;
 		if((cached+mojang) == 0 && artistsCount>1) {
@@ -147,12 +151,15 @@ public class HeadsCache {
 		}
 	}
 
-	/** Cancel pending work and wake a running prefetch without waiting on its network request. */
+	/** Cancel queued prefetch and wait for an active request to leave the plugin. */
 	public void stop() {
 		stopped = true;
 		if (prefetchTask != null) prefetchTask.cancel();
 		Thread thread = prefetchThread;
 		if (thread != null && thread != Thread.currentThread()) thread.interrupt();
+		synchronized (prefetch) {
+			// Acquire the monitor after the active prefetch has left its work.
+		}
 	}
 
 	/**
@@ -302,20 +309,18 @@ public class HeadsCache {
 
 	/* HTTP Methods */
 	private String getContent(String link) throws HeadFetchException {
-		BufferedReader br = null;
+		HttpsURLConnection conn = null;
 		try {
 			URL url = new URI(link).toURL();
-			HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
+			conn = (HttpsURLConnection) url.openConnection();
 			conn.setConnectTimeout(5000);
 			conn.setReadTimeout(5000);
-			br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-			String inputLine;
-			StringBuilder sb = new StringBuilder();
-			while ((inputLine = br.readLine()) != null) {
-				sb.append(inputLine);
+			try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+				StringBuilder response = new StringBuilder();
+				String line;
+				while (!stopped && (line = reader.readLine()) != null) response.append(line);
+				return response.toString();
 			}
-			br.close();
-			return sb.toString();
 		} catch (MalformedURLException | URISyntaxException e) {
 			plugin.getLogger().log(Level.SEVERE, "Failure getting head!", e);
 			throw new HeadFetchException("Failure getting head!",e);
@@ -323,13 +328,7 @@ public class HeadsCache {
 			plugin.getLogger().info("Error retrieving head texture.  Server is likely over API limit temporarily.  The head will be fetched on use later.");
 			throw new HeadFetchException("Error retrieving head texture.  Server is likely over API limit temporarily.  The head will be fetched on use later.",e);
 		} finally {
-			try {
-				if(br != null) {
-					br.close();
-				}
-			} catch (IOException e) {
-				//don't care on close.
-			}
+			if (conn != null) conn.disconnect();
 		}
 	}
 

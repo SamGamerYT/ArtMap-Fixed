@@ -128,30 +128,22 @@ public class ThinListenersTest extends PluginTestSupport {
     }
 
     @SuppressWarnings("unchecked")
-    private static Queue<Integer> mapQueue() throws Exception {
+    private static Queue<Integer> mapQueue(MapInitializeListener listener) throws Exception {
         java.lang.reflect.Field f = MapInitializeListener.class.getDeclaredField("mapQueue");
         f.setAccessible(true);
-        return (Queue<Integer>) f.get(null);
-    }
-
-    private static void resetRunner() throws Exception {
-        java.lang.reflect.Field f = MapInitializeListener.class.getDeclaredField("runnable");
-        f.setAccessible(true);
-        f.set(null, null);
+        return (Queue<Integer>) f.get(listener);
     }
 
     @Test
     @DisplayName("initialised maps queue once each, and the tick restores those that are artworks")
     public void mapInitialiseQueuesAndRestores() throws Exception {
-        resetRunner();
-        mapQueue().clear();
         MapInitializeListener listener = new MapInitializeListener();
         listener.onMapInitialize(mapInit(1));
         listener.onMapInitialize(mapInit(1));
         listener.onMapInitialize(mapInit(2));
         listener.onMapInitialize(mapInit(3));
-        assertEquals(3, mapQueue().size(), "duplicates are dropped");
-        verify(mocks.getMockServer().getScheduler()).runTaskTimerAsynchronously(any(), any(Runnable.class), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+        assertEquals(3, mapQueue(listener).size(), "duplicates are dropped");
+        verify(mocks.getMockServer().getScheduler()).runTaskTimer(any(), any(Runnable.class), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
 
         when(database.containsArtwork(1)).thenReturn(true);
         when(database.containsArtwork(2)).thenReturn(false);
@@ -160,7 +152,7 @@ public class ThinListenersTest extends PluginTestSupport {
         verify(database).restoreMap(argThat((Map m) -> m.getMapId() == 1), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.eq(false));
         verify(database).restoreMap(argThat((Map m) -> m.getMapId() == 3), org.mockito.ArgumentMatchers.eq(true), org.mockito.ArgumentMatchers.eq(false));
         verify(database, never()).restoreMap(argThat((Map m) -> m.getMapId() == 2), org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyBoolean());
-        assertTrue(mapQueue().isEmpty(), "a vanilla map in the queue does not stall the artworks behind it");
+        assertTrue(mapQueue(listener).isEmpty(), "a vanilla map in the queue does not stall the artworks behind it");
 
         listener.onMapInitialize(mapInit(4));
         when(database.containsArtwork(4)).thenThrow(new SQLException("down"));

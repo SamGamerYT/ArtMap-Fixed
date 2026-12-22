@@ -202,7 +202,7 @@ downloaded server. It requires Python, Node/npm and a compatible Java runtime. I
 dependencies first (`npm.cmd --prefix integration/bot install` on PowerShell), then:
 
 ```powershell
-python integration/run-local.py --server path/to/paper.jar --plugin plugin/target/ArtMap-3.9.33.jar --protocol-lib path/to/ProtocolLib.jar --version 26.1.2 --work-dir .release-work/paper-test
+python integration/run-local.py --server path/to/paper.jar --plugin plugin/target/ArtMap-3.9.34.jar --protocol-lib path/to/ProtocolLib.jar --version 26.1.2 --work-dir .release-work/paper-test
 ```
 
 The work directory must be new. Servers bind localhost. Logs and `results.json` remain there;
@@ -263,3 +263,22 @@ docker compose up -d
   the spawn chunks never unload unless `spawnChunkRadius` is 0; and Paper
   26.x reloads plugins with `bukkit:reload confirm` (the bare `reload` is
   Mojang's datapack reload).
+
+### ArtMap-only PlugManX lifecycle
+
+Run this matrix against fresh local worlds. Supply the exact PlugManX JAR as an extra plugin. The lifecycle client stays connected through painting, save dialogs, menus and previews. The runner inspects the final SQLite map and requires the two expected painted cells. The other tests can run in the same world after this phase.
+
+```powershell
+python integration/run-local.py --server path/to/purpur.jar --plugin path/to/ArtMap.jar --protocol-lib path/to/ProtocolLib.jar --version 1.21.11 --work-dir .release-work/plugman-test --extra-plugin libs/PlugManX-3.2.1.jar --plugman-cycles 20 --phases plugman-lifecycle paint-bot rotation-packets regression
+```
+
+Use `--seed-runtime` to copy the server JAR's existing `cache`, `versions` and `libraries` directories into the fresh instance. On 26.2, `--client-version 1.21.11` supports the existing Java test client when the instance also has compatible ViaVersion and ViaBackwards builds. Results record the client version, server version and add-on JAR hashes. This is translated Java coverage. Geyser and Floodgate startup and ArtMap reload can also be tested with `--smoke-only`.
+
+The optional test observer in `integration/lifecycle-probe` counts ArtMap Bukkit listeners, ProtocolLib listeners, scheduler tasks and recipes between cycles. It tracks classloaders by weak reference and checks collectability after a forced GC. Build it with the server API, ProtocolLib and Guava on the classpath, then pass the resulting observer as `--extra-plugin path/to/ArtMapLifecycleProbe.jar`.
+
+```powershell
+javac --release 17 -cp "path/to/spigot-api.jar;path/to/ProtocolLib.jar;path/to/guava.jar" -d probe-classes integration/lifecycle-probe/LifecycleProbe.java
+jar --create --file ArtMapLifecycleProbe.jar -C probe-classes . -C integration/lifecycle-probe plugin.yml
+```
+
+Add `--plugman-head-prefetch` to observe a real HTTP client request with a synthetic artist and a loopback-only proxy. The proxy deliberately stalls the HTTPS connection until it times out. The test fixture changes only the disposable copy of the artwork database. Run server-wide reload cases separately.

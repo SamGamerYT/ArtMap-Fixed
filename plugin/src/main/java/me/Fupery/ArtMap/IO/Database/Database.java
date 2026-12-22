@@ -42,7 +42,7 @@ public final class Database implements IDatabase {
         maps = new MapTable(database);
         database.initialize(artworks, maps);
         int delay = ArtMap.instance().getConfiguration().ARTWORK_AUTO_SAVE;
-        this.autosaveTask = ArtMap.instance().getScheduler().ASYNC.runTimer(AUTO_SAVE , delay, delay);
+        this.autosaveTask = ArtMap.instance().getScheduler().SYNC.runTimer(AUTO_SAVE , delay, delay);
     }
 
     /**
@@ -293,7 +293,10 @@ public final class Database implements IDatabase {
     /** Prepare to close the database. */
     @Override
     public void close() {
-        this.autosaveTask.cancel();
+        if (autosaveTask != null) {
+            autosaveTask.cancel();
+            autosaveTask = null;
+        }
     }
 
     //Not assuming that createMap is threadsafe

@@ -14,8 +14,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.MapMeta;
-import org.bukkit.map.MapCanvas;
-import org.bukkit.map.MapRenderer;
 import org.bukkit.map.MapView;
 import org.bukkit.map.MapView.Scale;
 
@@ -62,26 +60,18 @@ public class CommandHandler implements CommandExecutor {
 			@Override
 			public void runCommand(CommandSender sender, String[] args, ReturnMessage msg) {
 				MapView mapView = Bukkit.getServer().createMap(((Player) sender).getWorld());
-				mapView.getRenderers().clear();
-				mapView.setScale(Scale.CLOSEST);
-				mapView.addRenderer(new MapRenderer() {
-					boolean done = false;
-					@Override
-					public void render(MapView view, MapCanvas canvas, Player player) {
-						if (!done) {
-							for (int y = 0; y < 128; y++) {
-								for (int x = 0; x < 128; x++) {
-									if (x < 64) {
-										canvas.setPixel(x, y, (byte) (y));
-									} else {
-										canvas.setPixel(x, y, (byte) (y + 128));
-									}
-								}
-							}
-							done = true;
-						}
-					}
-				});
+				byte[] colors = new byte[128 * 128];
+				for (int y = 0; y < 128; y++) {
+					java.util.Arrays.fill(colors, y * 128, y * 128 + 64, (byte) y);
+					java.util.Arrays.fill(colors, y * 128 + 64, (y + 1) * 128, (byte) (y + 128));
+				}
+				try {
+					new me.Fupery.ArtMap.IO.Database.Map(mapView).setMap(colors);
+					mapView.setScale(Scale.CLOSEST);
+				} catch (ReflectiveOperationException e) {
+					ArtMap.instance().getLogger().log(Level.SEVERE, "Could not create palette map", e);
+					return;
+				}
 				ItemStack map = new ItemStack(Material.FILLED_MAP, 1);
 				MapMeta meta = (MapMeta) map.getItemMeta();
 				meta.setMapView(mapView);

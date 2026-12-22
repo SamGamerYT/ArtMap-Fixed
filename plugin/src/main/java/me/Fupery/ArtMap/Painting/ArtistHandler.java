@@ -150,7 +150,7 @@ public class ArtistHandler implements IArtistHandler {
 					});
 					return Arrays.asList(AnvilGUI.ResponseAction.close());
 				});
-				builder.open(sender);
+				session.setSaveDialog(builder.open(sender));
 			});
 			return true;
 		}
@@ -261,7 +261,7 @@ public class ArtistHandler implements IArtistHandler {
 		for (UUID uuid : artists.keySet()) {
 			try {
 				removePlayer(Bukkit.getPlayer(uuid));
-			} catch (SQLException | IOException e) {
+			} catch (SQLException | IOException | RuntimeException e) {
 				ArtMap.instance().getLogger().log(Level.SEVERE,"Error clearing players art session!",e);
 			}
 		}
@@ -272,12 +272,15 @@ public class ArtistHandler implements IArtistHandler {
 	}
 
 	public void stop() {
+		if (stopped) return;
 		stopped = true;
-		clearPlayers();
-		artists.clear();
-		PacketReceiver packetReceiver = getPacketReceiver();
-		if (packetReceiver != null) {
-			packetReceiver.close();
+		try {
+			clearPlayers();
+		} finally {
+			artists.clear();
+			tracedSession = null;
+			PacketReceiver receiver = getPacketReceiver();
+			if (receiver != null) receiver.close();
 		}
 	}
 

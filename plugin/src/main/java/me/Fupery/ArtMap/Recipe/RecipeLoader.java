@@ -1,12 +1,15 @@
 package me.Fupery.ArtMap.Recipe;
 
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map.Entry;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Keyed;
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.inventory.Recipe;
@@ -17,6 +20,7 @@ import me.Fupery.ArtMap.IO.YamlReader;
 
 public class RecipeLoader {
     private final FileConfiguration recipeFile;
+    private final Set<NamespacedKey> registered = new HashSet<>();
 
     public RecipeLoader(ArtMap plugin, Configuration configuration) {
         YamlReader reader = new YamlReader(plugin, "recipe.yml");
@@ -24,14 +28,29 @@ public class RecipeLoader {
     }
 
     public void loadRecipes() {
-        ArtMaterial.setupRecipes();
+        ArtMaterial.setupRecipes(item -> {
+            Recipe recipe = item.getBukkitRecipe();
+            if (recipe instanceof Keyed keyed && Bukkit.getServer().addRecipe(recipe)) {
+                registered.add(keyed.getKey());
+            }
+        });
     }
 
     public void unloadRecipes() {
-        Iterator<Recipe> i = Bukkit.getServer().recipeIterator();
-        while (i.hasNext()) {
-            if (ArtMaterial.getCraftItemType(i.next().getResult()) != null) i.remove();
+        if (registered.isEmpty()) return;
+        try {
+            // Server.removeRecipe was added after the oldest supported Bukkit API.
+            var remove = org.bukkit.Server.class.getMethod("removeRecipe", NamespacedKey.class);
+            for (NamespacedKey key : registered) remove.invoke(Bukkit.getServer(), key);
+        } catch (NoSuchMethodException legacy) {
+            var recipes = Bukkit.getServer().recipeIterator();
+            while (recipes.hasNext()) {
+                if (recipes.next() instanceof Keyed keyed && registered.contains(keyed.getKey())) recipes.remove();
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Could not remove ArtMap recipes", e);
         }
+        registered.clear();
     }
 
     SimpleRecipe getRecipe(String recipeName) throws InvalidRecipeException {

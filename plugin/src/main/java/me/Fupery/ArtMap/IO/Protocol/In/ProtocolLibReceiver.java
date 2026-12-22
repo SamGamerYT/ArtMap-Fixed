@@ -24,6 +24,7 @@ public class ProtocolLibReceiver extends PacketReceiver {
     // The client's left-click on the canvas: the arm swing, or from 26.3 the punch (CompatibilityManager picks it).
     // Null when this ProtocolLib build has no such packet type, e.g. one older than the server's Minecraft version.
     private final PacketType leftClick;
+    private PacketAdapter listener;
 
     public ProtocolLibReceiver() {
         String name = ArtMap.instance().getCompatManager().getLeftClickPacket();
@@ -59,7 +60,13 @@ public class ProtocolLibReceiver extends PacketReceiver {
         types.add(PacketType.Play.Client.POSITION_LOOK);
         types.add(PacketType.Play.Client.USE_ENTITY);
         options.types(types.toArray(new PacketType[0]));
-        ProtocolLibrary.getProtocolManager().addPacketListener(new DefaultPacketAdapter(options));
+        listener = new DefaultPacketAdapter(options);
+        try {
+            ProtocolLibrary.getProtocolManager().addPacketListener(listener);
+        } catch (RuntimeException | LinkageError e) {
+            close();
+            throw e;
+        }
     }
 
     static ArtistPacket getPacketType(PacketContainer packet, PacketType leftClick) {
@@ -114,7 +121,9 @@ public class ProtocolLibReceiver extends PacketReceiver {
 
     @Override
     public void close() {
-        ProtocolLibrary.getProtocolManager().removePacketListeners(ArtMap.instance());
+        if (listener == null) return;
+        ProtocolLibrary.getProtocolManager().removePacketListener(listener);
+        listener = null;
     }
 
     class DefaultPacketAdapter extends PacketAdapter {
@@ -124,7 +133,7 @@ public class ProtocolLibReceiver extends PacketReceiver {
 
         @Override
         public void onPacketReceiving(PacketEvent event) {
-            ArtMap plugin = ArtMap.instance();
+            ArtMap plugin = (ArtMap) getPlugin();
             if (plugin == null || !plugin.isEnabled() || event.isCancelled()) return;
             ArtistHandler handler = plugin.getArtistHandler();
             if (handler == null) return;

@@ -13,14 +13,14 @@ import me.Fupery.ArtMap.IO.Database.Map;
 
 public class MapInitializeListener extends BukkitRunnable implements RegisteredListener {
 
-    private static final Queue<Integer> mapQueue = new LinkedList<>();
-    private static BukkitRunnable runnable = null;
+    private final Queue<Integer> mapQueue = new LinkedList<>();
+    private boolean scheduled;
 
     private synchronized void createRunner() {
-        if(runnable == null) {
+        if (!scheduled) {
             ArtMap.instance().getLogger().info("Created Artmap map initialize queue task.");
-            this.runTaskTimerAsynchronously(ArtMap.instance(), 0, 20);
-            runnable = this;
+            this.runTaskTimer(ArtMap.instance(), 0, 20);
+            scheduled = true;
         }
     }
 
@@ -36,6 +36,9 @@ public class MapInitializeListener extends BukkitRunnable implements RegisteredL
     @Override
     public void unregister() {
         MapInitializeEvent.getHandlerList().unregister(this);
+        if (scheduled) cancel();
+        scheduled = false;
+        mapQueue.clear();
     }
 
     @Override

@@ -13,7 +13,6 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -112,10 +111,6 @@ public class V2DatabaseConverter extends DatabaseConverter {
             super.initialize(table);
         }
 
-        @Override
-        protected Connection getConnection() {
-            return super.getConnection();
-        }
     }
 
     private static class OldDatabaseTable extends SQLiteTable {

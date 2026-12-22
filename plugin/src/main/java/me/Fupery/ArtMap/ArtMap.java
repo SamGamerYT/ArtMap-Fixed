@@ -14,6 +14,8 @@ import com.google.gson.GsonBuilder;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.event.HandlerList;
+import me.Fupery.ArtMap.IO.Database.MapRenderers;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.map.MapView;
 import org.bukkit.plugin.PluginDescriptionFile;
@@ -21,6 +23,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.java.JavaPluginLoader;
 
 import me.Fupery.ArtMap.Command.CommandHandler;
+import me.Fupery.ArtMap.Command.CommandHelp;
 import me.Fupery.ArtMap.Compatibility.CompatibilityManager;
 import me.Fupery.ArtMap.Compatibility.BedrockPlayers;
 import me.Fupery.ArtMap.Easel.Easel;
@@ -39,6 +42,7 @@ import me.Fupery.ArtMap.Preview.PreviewManager;
 import me.Fupery.ArtMap.Recipe.RecipeLoader;
 import me.Fupery.ArtMap.Utils.Reflection;
 import me.Fupery.ArtMap.Utils.Scheduler;
+import me.Fupery.ArtMap.Utils.SerializationAliases;
 import me.Fupery.ArtMap.api.IArtMap;
 import me.Fupery.ArtMap.api.Colour.Palette;
 import me.Fupery.ArtMap.api.Config.Configuration;
@@ -66,7 +70,11 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 	public BedrockPlayers getBedrockPlayers() { return bedrockPlayers; }
 	private final ConcurrentMap<Location, Easel> easels;
 	private Palette dyePalette;
-	private boolean recipesLoaded = false;
+	private final MapRenderers mapRenderers = new MapRenderers();
+
+	public MapRenderers getMapRenderers() {
+		return mapRenderers;
+	}
 	private boolean dbUpgradeNeeded;
 
 	public static ArtMap instance() {
@@ -181,30 +189,28 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 			this.getLogger().info(" MC version: " + bukkitVersion.toString() ) ;
 			if ((pixelTable = PixelTableManager.buildTables(this)) == null) {
 				getLogger().warning(Lang.INVALID_DATA_TABLES.get());
-				getPluginLoader().disablePlugin(this);
+				getServer().getPluginManager().disablePlugin(this);
 				return;
 			}
-			if (!recipesLoaded) {
-				recipeLoader = new RecipeLoader(this, config);
-				recipeLoader.loadRecipes();
-				recipesLoaded = true;
-			}
+			recipeLoader = new RecipeLoader(this, config);
+			recipeLoader.loadRecipes();
 			eventManager = new EventManager(this, bukkitVersion);
 			previewManager = new PreviewManager();
 			menuHandler = new MenuHandler(this);
 			PluginCommand artCommand = getCommand("art");
 			if(artCommand!=null) {
 				artCommand.setExecutor(new CommandHandler());
+				scheduler.SYNC.run(() -> CommandHelp.register(getServer().getHelpMap(), artCommand));
 			} else {
 				getLogger().severe("Failed to bind /art or /artmap! Disabling...");
-				getPluginLoader().disablePlugin(this);
+				getServer().getPluginManager().disablePlugin(this);
 				return;
 			}
 			// load the artist button cache
 			headsCache = new HeadsCache(this);
-		} catch( Exception e ) {
+		} catch (Exception | LinkageError e) {
 			getLogger().log(Level.SEVERE,"Failure",e);
-			getPluginLoader().disablePlugin(this);
+			getServer().getPluginManager().disablePlugin(this);
 		}
 	}
 
@@ -214,18 +220,25 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 			closeSafely("head prefetch", () -> {
 				if (headsCache != null) headsCache.stop();
 			});
-			headsCache = null;
-			closeSafely("packet receiver", () -> {
-				if (protocolHandler != null && protocolHandler.getPacketReceiver() != null)
-					protocolHandler.getPacketReceiver().close();
+			closeSafely("scheduled tasks", () -> {
+				if (scheduler != null) scheduler.stop();
 			});
+			closeSafely("events", () -> {
+				HandlerList.unregisterAll(this);
+				if (eventManager != null) eventManager.unregisterAll();
+			});
+			headsCache = null;
 			closeSafely("previews", () -> {
 				if (previewManager != null) previewManager.endAllPreviews();
 			});
 			previewManager = null;
 
 			closeSafely("artists", () -> {
-				if (artistHandler != null) artistHandler.stop();
+				if (artistHandler != null) {
+					artistHandler.stop();
+				} else if (protocolHandler != null) {
+					protocolHandler.getPacketReceiver().close();
+				}
 			});
 			artistHandler = null;
 
@@ -234,28 +247,30 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 			});
 			menuHandler = null;
 
-			closeSafely("events", () -> {
-				if (eventManager != null) eventManager.unregisterAll();
-			});
 			eventManager = null;
-
+			closeSafely("recipes", () -> {
+				if (recipeLoader != null) recipeLoader.unloadRecipes();
+			});
+			recipeLoader = null;
+			closeSafely("map renderers", mapRenderers::close);
 			closeSafely("database", () -> {
 				if (database != null) database.close();
 			});
 			database = null;
-			closeSafely("scheduled tasks", () -> getServer().getScheduler().cancelTasks(this));
+			closeSafely("command help", () -> CommandHelp.remove(this));
+			closeSafely("serialization aliases", () -> SerializationAliases.unregister(getClass().getClassLoader()));
 			protocolHandler = null;
 			bedrockPlayers = null;
 			easels.clear();
 		} finally {
-			pluginInstance = null;
+			if (pluginInstance == this) pluginInstance = null;
 		}
 	}
 
 	private void closeSafely(String target, Runnable closeAction) {
 		try {
 			closeAction.run();
-		} catch (RuntimeException exception) {
+		} catch (RuntimeException | LinkageError exception) {
 			getLogger().log(Level.SEVERE, "Error cleaning up ArtMap " + target + ".", exception);
 		}
 	}

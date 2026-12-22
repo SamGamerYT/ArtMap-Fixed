@@ -1,5 +1,6 @@
 package me.Fupery.ArtMap.Menu.Handler;
 
+import me.Fupery.ArtMap.ArtMap;
 import me.Fupery.ArtMap.Menu.API.ChildMenu;
 import me.Fupery.ArtMap.Menu.Event.MenuCloseReason;
 import me.Fupery.ArtMap.Menu.Event.MenuFactory;
@@ -75,7 +76,15 @@ public final class MenuHandler {
     }
 
     public void closeAll() {
-        for (UUID uuid : openMenus.keySet()) closeMenu(Bukkit.getPlayer(uuid), MenuCloseReason.SYSTEM);
+        for (UUID uuid : new java.util.ArrayList<>(openMenus.keySet())) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) continue;
+            try {
+                closeMenu(player, MenuCloseReason.SYSTEM);
+            } catch (RuntimeException e) {
+                ArtMap.instance().getLogger().log(java.util.logging.Level.SEVERE, "Could not close menu for " + uuid, e);
+            }
+        }
         openMenus.clear();
     }
 
