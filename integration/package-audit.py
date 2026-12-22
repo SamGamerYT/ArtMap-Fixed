@@ -1,4 +1,4 @@
-"""Package the 3.9.32 release source, verification evidence and SHA-256 manifest."""
+"""Package the 3.9.33 release source, verification evidence and SHA-256 manifest."""
 import argparse
 from collections import Counter
 import hashlib
@@ -11,8 +11,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "3.9.32"
-PREVIOUS = "3.9.31"
+VERSION = "3.9.33"
+PREVIOUS = "3.9.32"
 UPSTREAM = "upstream/3.9.30"
 WORK = ROOT / ".release-work" / VERSION
 DIST = ROOT / "release-artifacts" / VERSION
@@ -79,8 +79,8 @@ def main():
             files["source/" + name] = data
             if name.startswith(f"docs/release-{VERSION}/") and name.endswith(".md"):
                 files[Path(name).name] = data
-    files["full-3.9.31.patch"] = git("diff", "--binary", PREVIOUS, commit)
-    files["painting-3.9.31.patch"] = git("diff", "--binary", PREVIOUS, commit, "--",
+    files["full-3.9.32.patch"] = git("diff", "--binary", PREVIOUS, commit)
+    files["painting-3.9.32.patch"] = git("diff", "--binary", PREVIOUS, commit, "--",
                                         "plugin/src/main/java/me/Fupery/ArtMap/Painting",
                                         "plugin/src/main/java/me/Fupery/ArtMap/Compatibility/BedrockPlayers.java",
                                         "plugin/src/main/java/me/Fupery/ArtMap/Easel",
@@ -92,12 +92,15 @@ def main():
             suite = ET.parse(path).getroot()
             summary = {key: int(suite.attrib[key]) for key in totals}
             totals.update(summary)
-            files[f"tests/{mode}/{suite.attrib['name']}.json"] = json_bytes(summary)
+            files[f"tests/{mode}/{path.name}"] = path.read_bytes()
         if totals["tests"] < 505 or any(totals[k] for k in ("failures", "errors", "skipped")):
             raise SystemExit(f"Full Maven regression evidence missing or failed: {mode}: {totals}")
         reports[mode] = dict(totals)
     for path in WORK.glob("*.log"):
         files[f"logs/{path.name}"] = log_bytes(path)
+
+    for path in sorted(WORK.glob("geyser-*.java")):
+        files[f"geometry/{path.name}"] = path.read_bytes()
 
     artifacts = {}
     for label, major in (("JDK21", 65), ("JDK17", 61)):
@@ -133,7 +136,7 @@ def main():
     status = {"baseline": git("rev-parse", PREVIOUS + "^{commit}").decode().strip(),
               "upstream": git("rev-parse", UPSTREAM + "^{commit}").decode().strip(),
               "commit": commit, "tag": VERSION, "release": args.release_url, "prerelease": True,
-              "real_bedrock_3_9_32_acceptance": "unmeasured"}
+              "real_bedrock_3_9_33_acceptance": "unmeasured"}
     files["RELEASE_STATUS.json"] = json_bytes(status)
     files["TEST_SUMMARY.json"] = json_bytes(reports)
     files["RUNTIME_SUMMARY.json"] = json_bytes(runtime)

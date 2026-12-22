@@ -92,6 +92,10 @@ public enum EaselPart {
 	}
 
 	public Entity spawn(Location easelLocation, BlockFace facing) {
+		return spawn(easelLocation, facing, 0);
+	}
+
+	Entity spawn(Location easelLocation, BlockFace facing, double seatLift) {
 
 		if (this == SIGN) {
 			easelLocation.getBlock().setType(ArtMap.instance().getBukkitVersion().getVersion().getWallSign());
@@ -105,6 +109,7 @@ public enum EaselPart {
 
 		} else {
 			Location partPos = getPartPos(easelLocation, facing);
+			if (this == SEAT) partPos.add(0, seatLift, 0);
 
 			if (this == SEAT || this == MARKER || partPos.getBlock().isEmpty()) {
 				Entity entity = easelLocation.getWorld().spawnEntity(partPos, getType());

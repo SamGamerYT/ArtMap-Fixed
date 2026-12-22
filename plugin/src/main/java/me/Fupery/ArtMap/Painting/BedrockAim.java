@@ -11,12 +11,24 @@ final class BedrockAim {
     private final int resolution;
 
     BedrockAim(FileConfiguration config, int resolution) {
-        eyeUp = config.getDouble("bedrockCursor.eye-up", 0);
-        eyeRight = config.getDouble("bedrockCursor.eye-right", 0);
-        eyeForward = config.getDouble("bedrockCursor.eye-forward", 0);
-        planeOffset = config.getDouble("bedrockCursor.plane-offset", 0);
-        width = config.getDouble("bedrockCursor.canvas-width", 1);
-        height = config.getDouble("bedrockCursor.canvas-height", 1);
+        this(resolution, config.getDouble("bedrockCursor.eye-up", 0),
+                config.getDouble("bedrockCursor.eye-right", 0), config.getDouble("bedrockCursor.eye-forward", 0),
+                config.getDouble("bedrockCursor.plane-offset", 0), config.getDouble("bedrockCursor.canvas-width", 1),
+                config.getDouble("bedrockCursor.canvas-height", 1));
+    }
+
+    BedrockAim(int resolution) {
+        this(resolution, 0, 0, 0, 0, 1, 1);
+    }
+
+    private BedrockAim(int resolution, double eyeUp, double eyeRight, double eyeForward,
+                       double planeOffset, double width, double height) {
+        this.eyeUp = eyeUp;
+        this.eyeRight = eyeRight;
+        this.eyeForward = eyeForward;
+        this.planeOffset = planeOffset;
+        this.width = width;
+        this.height = height;
         this.resolution = resolution;
     }
 

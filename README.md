@@ -1,17 +1,8 @@
-# ArtMap-Fixed 3.9.32 - Bedrock calibration prerelease
+# ArtMap-Fixed 3.9.33 - Automatic Bedrock easel alignment
 
-This release builds on the official ArtMap 3.9.30 integration. Detected Bedrock painters with a
-fixed first-person crosshair can use `/art calibrate start` to measure a per-account correction
-and `/art calibrate use` to select it on a later mount. Legacy painting remains the default until
-a correction is selected. Geyser and Floodgate remain optional.
+Install the appropriate shaded JAR and restart the server. On Minecraft 1.20.2 and newer, ArtMap automatically adjusts the easel seat for painters identified by local Geyser or backend Floodgate. Existing configurations need no edits. Bedrock players can mount and paint without using calibration commands.
 
-See the [release notes](docs/release-3.9.32/RELEASE_NOTES.md),
-[camera investigation](docs/release-3.9.32/BEDROCK_CAMERA_ROOT_CAUSE.md), and
-[manual test guide](docs/release-3.9.32/MANUAL_TEST_GUIDE.md).
-The JDK21 distributable targets modern servers; use the Java runtime required by your server.
-The JDK17 distributable preserves the older core bytecode target. Its version-specific shaded
-AnvilGUI wrappers include Java 21 bytecode for newer Minecraft versions. Use the runtime required
-by your server. The audit records the exact tested environments and remaining Bedrock checks.
+The [release audit](docs/release-3.9.33/AUDIT_REPORT.md) describes the seat geometry and validation limits. The JDK21 distributable uses Java 21 core bytecode. The JDK17 distributable preserves the older core target and still includes version-specific Java 21 AnvilGUI wrappers. Use the Java runtime required by your server.
 
 ![ArtMap](http://puu.sh/kRWAF/2c81256338.jpg)
 

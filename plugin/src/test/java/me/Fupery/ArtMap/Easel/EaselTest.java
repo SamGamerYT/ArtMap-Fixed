@@ -164,6 +164,50 @@ public class EaselTest extends PluginTestSupport {
         return map;
     }
 
+    @Test
+    void detectedBedrockSeatMatchesJavaRiderHeightInEveryDirectionAndAfterRemount() {
+        var plugin = ArtMap.instance();
+        var previousProvider = plugin.getBedrockPlayers();
+        var provider = mock(me.Fupery.ArtMap.Compatibility.BedrockPlayers.class);
+        Player painter = statefulPlayer("SeatAlignment");
+        when(painter.getEyeLocation()).thenReturn(origin.clone());
+        var config = plugin.getConfig();
+        Object previousMode = config.get("bedrockCursor.mode");
+        when(plugin.getBedrockPlayers()).thenReturn(provider);
+        try {
+            for (BlockFace face : List.of(BlockFace.NORTH, BlockFace.SOUTH, BlockFace.WEST, BlockFace.EAST)) {
+                Easel easel = Easel.spawnEasel(origin, face);
+                assertNotNull(easel);
+                when(provider.isBedrock(painter.getUniqueId())).thenReturn(false);
+                assertTrue(easel.seatUser(painter));
+                Location javaSeat = occupiedSeat(painter).getLocation();
+                assertEquals(origin.getY() - 2.49979, javaSeat.getY(), 1e-8);
+                easel.removeUser();
+                when(provider.isBedrock(painter.getUniqueId())).thenReturn(true);
+                for (String oldMode : List.of("auto", "legacy", "projection", "calibrated")) {
+                    config.set("bedrockCursor.mode", oldMode);
+                    assertTrue(easel.seatUser(painter));
+                    Location bedrockSeat = occupiedSeat(painter).getLocation();
+                    assertEquals(javaSeat.getY() + 0.24375, bedrockSeat.getY(), 1e-8);
+                    assertEquals(javaSeat.getX(), bedrockSeat.getX(), 1e-8);
+                    assertEquals(javaSeat.getZ(), bedrockSeat.getZ(), 1e-8);
+                    assertEquals(javaSeat.getYaw(), bedrockSeat.getYaw());
+                    easel.removeUser();
+                    assertFalse(entities.stream().anyMatch(e -> e.getPassengers().contains(painter)));
+                }
+                easel.breakEasel();
+                entities.clear();
+            }
+        } finally {
+            config.set("bedrockCursor.mode", previousMode);
+            when(plugin.getBedrockPlayers()).thenReturn(previousProvider);
+        }
+    }
+
+    private Entity occupiedSeat(Player player) {
+        return entities.stream().filter(e -> e.getPassengers().contains(player)).findFirst().orElseThrow();
+    }
+
     // ---- spawning and finding ------------------------------------------------
 
     @Test

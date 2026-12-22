@@ -25,6 +25,7 @@ import me.Fupery.ArtMap.Recipe.ArtMaterial;
 import me.Fupery.ArtMap.Utils.ChunkLocation;
 import me.Fupery.ArtMap.Utils.LocationHelper;
 import me.Fupery.ArtMap.api.Exception.ArtMapException;
+import me.Fupery.ArtMap.api.Utils.VersionHandler.BukkitVersion;
 
 public class Easel {
 
@@ -240,7 +241,9 @@ public class Easel {
     }
 
     public boolean seatUser(Player user) {
-        ArmorStand aSeat = this.seat.spawn(location, getFacing());
+        var provider = ArtMap.instance().getBedrockPlayers();
+        boolean bedrock = provider != null && provider.isBedrock(user.getUniqueId());
+        ArmorStand aSeat = this.seat.spawn(location, getFacing(), seatLift(bedrock));
         ArmorStand aMarker = this.marker.spawn(location, getFacing());
 
         if (aSeat == null || aMarker == null) return false;
@@ -253,6 +256,15 @@ public class Easel {
 
         this.user = user.getUniqueId();
         return true;
+    }
+
+    public static double seatLift(boolean bedrock) {
+        if (!bedrock) return 0;
+        var version = ArtMap.instance().getBukkitVersion().getVersion();
+        // Modern Java places the rider at the stand's full height minus 0.6 blocks.
+        // Geyser still uses 75% of its height minus 0.35 for a normal unnamed stand.
+        return version.isGreaterOrEqualTo(BukkitVersion.v1_20_2)
+                ? (1.975 - 0.6) - (1.975 * 0.75 - 0.35) : 0;
     }
 
     public boolean isBeingUsed() {
@@ -329,9 +341,13 @@ public class Easel {
         }
 
         T spawn(Location location, BlockFace facing) {
+            return spawn(location, facing, 0);
+        }
+
+        T spawn(Location location, BlockFace facing, double seatLift) {
             if (exists(getNearbyEntities())) remove();
             @SuppressWarnings("unchecked")
-            T entity = (T) type.spawn(location, facing);
+            T entity = (T) type.spawn(location, facing, seatLift);
             entityRef = new WeakReference<>(entity);
             return entity;
         }

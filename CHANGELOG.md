@@ -1,5 +1,11 @@
 # Changelog
 
+## Release 3.9.33 - Automatic Bedrock easel alignment
+
+* Raise the easel seat for detected Bedrock painters on Minecraft 1.20.2 and newer by 0.24375 blocks to compensate for the difference between Java and Geyser rider attachment geometry.
+* Use the bundled painting cursor automatically. Older Bedrock projection settings no longer control the default. Existing configuration and player profiles remain on disk.
+* Keep cursor tracing and explicitly requested calibration available for diagnostics. Real Bedrock crosshair accuracy remains pending.
+
 ## Release 3.9.32 - Bedrock calibration prerelease
 
 * Added mount-time platform and cursor-mode reporting, including Geyser and Floodgate API failures and legacy fallback reasons.

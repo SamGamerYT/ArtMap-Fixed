@@ -55,7 +55,7 @@ class AimLifecycleTest extends PluginTestSupport {
         session.closeSaveDialog(); assertTrue(session.beginSaveDialog());
     }
 
-    @Test void experimentalProjectionAppliesOnlyToDetectedBedrockPlayers() throws Exception {
+    @Test void oldProjectionConfigurationCannotOverrideTheAutomaticSeatCursor() throws Exception {
         Player player=statefulPlayer("PlatformAim");
         when(player.getEyeLocation()).thenReturn(new Location(null,10,64,18));
         when(player.getLocation()).thenReturn(new Location(null,10,62.38,18,0,0));
@@ -79,11 +79,12 @@ class AimLifecycleTest extends PluginTestSupport {
             ArtSession bedrock=handler.getCurrentSession(player);
             java.lang.reflect.Field field=ArtSession.class.getDeclaredField("canvas"); field.setAccessible(true);
             var renderer = (CanvasRenderer)field.get(bedrock);
+            Cursor expected = new Cursor(0, ArtMap.instance().getPixelTable());
+            expected.setRotation(8, 10);
+            byte[] expectedPixel = {(byte) expected.getX(), (byte) expected.getY()};
+            handler.handlePacket(player, new ArtistPacket.PacketLook(8, 10, "POSITION_LOOK"));
             bedrock.cursor().prepareStroke(player);
-            assertNull(renderer.getCurrentPixel(), "Bukkit orientation does not initialize Bedrock packet aim");
-            handler.handlePacket(player, new ArtistPacket.PacketLook(0, 0, "POSITION_LOOK"));
-            bedrock.cursor().prepareStroke(player);
-            assertArrayEquals(new byte[]{16,8},renderer.getCurrentPixel());
+            assertArrayEquals(expectedPixel, renderer.getCurrentPixel());
 
             when(player.getEyeLocation()).thenReturn(new Location(null,9.75,64.125,18));
             when(player.getLocation()).thenReturn(new Location(null,9.75,62.5,18,160,75));
@@ -92,16 +93,16 @@ class AimLifecycleTest extends PluginTestSupport {
             stroke.setLong(bedrock, 0);
             bedrock.cursor().startTrace();
             handler.handlePacket(player, new ArtistPacket.PacketArmSwing());
-            assertArrayEquals(new byte[]{24,4},renderer.getCurrentPixel(),
-                    "The stroke uses the new eye position and still uses the previous valid packet yaw/pitch");
-            assertEquals(ArtMap.instance().getDyePalette().getDye(item(Material.RED_DYE)).getColour(), renderer.getPixel(24,4));
+            assertArrayEquals(expectedPixel, renderer.getCurrentPixel());
+            int x = expected.getX(), y = expected.getY();
+            assertEquals(ArtMap.instance().getDyePalette().getDye(item(Material.RED_DYE)).getColour(), renderer.getPixel(x,y));
             bedrock.cursor().stopTrace();
             var csv = java.nio.file.Files.readAllLines(ArtMap.instance().getDataFolder().toPath()
                     .resolve("bedrock-cursor-trace.csv"));
             assertEquals(2, csv.size());
             assertEquals(csv.get(0).split(",", -1).length, csv.get(1).split(",", -1).length);
-            assertTrue(csv.get(1).contains(",Bedrock,Geyser,PROJECTION,ARM_ANIMATION,accepted,POSITION_LOOK,"));
-            assertTrue(csv.get(1).endsWith(",24,4,,1,24,4,true"));
+            assertTrue(csv.get(1).contains(",Bedrock,Geyser,LEGACY,ARM_ANIMATION,accepted,POSITION_LOOK,"));
+            assertTrue(csv.get(1).endsWith("," + x + "," + y + ",,1," + x + "," + y + ",true"));
             assertFalse(csv.get(1).contains(player.getName()));
 
             handler.handlePacket(player, new ArtistPacket.PacketLook(90, 0, "LOOK"));
@@ -110,7 +111,7 @@ class AimLifecycleTest extends PluginTestSupport {
             handler.removePlayer(player);
             ArtSession java=new ArtSession(player,easel,new Map(19004),0);
             java.updatePosition(0, 0);
-            Cursor expected=new Cursor(0,ArtMap.instance().getPixelTable()); expected.setRotation(0,0);
+            expected.setRotation(0,0);
             assertArrayEquals(new byte[]{(byte)expected.getX(),(byte)expected.getY()},((CanvasRenderer)field.get(java)).getCurrentPixel());
         } finally {
             handler.removePlayer(player);

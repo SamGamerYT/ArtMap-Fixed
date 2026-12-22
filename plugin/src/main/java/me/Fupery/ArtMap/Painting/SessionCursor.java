@@ -17,7 +17,6 @@ final class SessionCursor {
     private final Easel easel;
     private final CanvasRenderer canvas;
     private final Map map;
-    private final BedrockCursorMode configured;
     private final BedrockAim aim;
     private final CalibrationStore store;
     private final AimRotation rotation = new AimRotation();
@@ -31,9 +30,8 @@ final class SessionCursor {
         this.easel = easel;
         this.canvas = canvas;
         this.map = map;
-        configured = BedrockCursorMode.configured(plugin.getConfig());
         int cells = canvas.getAxisLength();
-        aim = new BedrockAim(plugin.getConfig(), cells > 0 ? 128 / cells : 4);
+        aim = new BedrockAim(cells > 0 ? 128 / cells : 4);
         store = new CalibrationStore(plugin.getDataFolder().toPath().resolve("bedrock-calibration"));
     }
 
@@ -48,28 +46,25 @@ final class SessionCursor {
 
     private BedrockCursorMode activeMode() {
         if (!platform.bedrock()) return BedrockCursorMode.LEGACY;
-        if (configured == BedrockCursorMode.PROJECTION) return BedrockCursorMode.PROJECTION;
         return calibration == null ? BedrockCursorMode.LEGACY : BedrockCursorMode.CALIBRATED;
     }
 
     private String signature() {
-        return Bukkit.getBukkitVersion() + "/" + platform.provider() + "/" + aim.signature();
+        return Bukkit.getBukkitVersion() + "/" + platform.provider() + "/seat=" + Easel.seatLift(platform.bedrock())
+                + "/" + aim.signature();
     }
 
     boolean hasFallback() {
-        return platform.bedrock() && activeMode() == BedrockCursorMode.LEGACY
-                || platform.reason().contains("API error") || platform.reason().contains("not ready");
+        return platform.reason().contains("API error") || platform.reason().contains("not ready");
     }
 
     String status() {
         var mode = activeMode();
         String reason = !platform.bedrock() ? platform.reason()
                 : mode == BedrockCursorMode.CALIBRATED ? "measured profile selected"
-                : mode == BedrockCursorMode.PROJECTION ? "experimental projection explicitly enabled"
-                : configured == BedrockCursorMode.LEGACY ? "legacy configured"
-                : "no validated profile selected; use /art calibrate start or use";
+                : "automatic Bedrock seat, lookup cursor";
         return "platform=" + platform.platform() + " provider=" + platform.provider() + " mode=" + mode
-                + " configured=" + configured + " projection=" + (mode != BedrockCursorMode.LEGACY)
+                + " seatLift=" + Easel.seatLift(platform.bedrock()) + " projection=" + (mode != BedrockCursorMode.LEGACY)
                 + " calibration=" + (calibration != null) + " reason=" + reason;
     }
 
@@ -101,7 +96,7 @@ final class SessionCursor {
         switch (action) {
             case "status" -> {
                 player.sendMessage("ArtMap cursor " + status());
-                if (platform.bedrock() && configured.allowsCalibration()) {
+                if (platform.bedrock()) {
                     boolean saved = store.load(uuid, signature()).isPresent();
                     player.sendMessage("Saved compatible profile " + (saved ? "available" : "unavailable") + ".");
                 }
@@ -120,8 +115,8 @@ final class SessionCursor {
                 player.sendMessage("Saved Bedrock calibration cleared.");
             }
             case "start", "use" -> {
-                if (!platform.bedrock() || !configured.allowsCalibration() || !easel.isSeated(player)) {
-                    player.sendMessage("Calibration needs a detected Bedrock painter on the easel in auto or calibrated mode.");
+                if (!platform.bedrock() || !easel.isSeated(player)) {
+                    player.sendMessage("Calibration needs a detected Bedrock painter on the easel.");
                     return;
                 }
                 if (calibrating()) {
@@ -179,7 +174,7 @@ final class SessionCursor {
 
     private void showTarget(Player player) {
         player.sendMessage("Calibration " + (overlay.count() + 1) + "/" + CameraCalibration.TARGETS.size()
-                + " — " + overlay.target().name() + ". Aim at the yellow dot, settle, then swing.");
+                + " â€” " + overlay.target().name() + ". Aim at the yellow dot, settle, then swing.");
     }
 
     void cancel(Player player) {
