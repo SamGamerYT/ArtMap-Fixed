@@ -60,8 +60,8 @@ public class BrushesTest extends PluginTestSupport {
         coal = palette.getDye(item(Material.COAL));
         feather = palette.getDye(item(Material.FEATHER));
         // Dropper announces the picked colour through the Bukkit scheduler; run it inline.
-        when(Bukkit.getScheduler().runTask(any(), any(Runnable.class)))
-                .thenAnswer(i -> { ((Runnable) i.getArgument(1)).run(); return null; });
+        when(ArtMap.instance().getScheduler().SYNC.run(any(Runnable.class)))
+                .thenAnswer(i -> { ((Runnable) i.getArgument(0)).run(); return null; });
     }
 
     @BeforeEach

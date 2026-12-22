@@ -1,5 +1,11 @@
 # Changelog
 
+## Release 3.9.35 - PlugMan lifecycle and stability improvements
+
+- Cancel synchronous handoffs before draining asynchronous workers during unload.
+- Gate immediate, delayed, and repeating callbacks by their owning plugin lifecycle.
+- Cancel stalled head texture requests and preserve disk-cached artist textures.
+
 ## Release 3.9.34 - PlugManX lifecycle stability
 
 * Flush active paintings and restore player inventories, seats, save dialogs, menus, and previews during disable.

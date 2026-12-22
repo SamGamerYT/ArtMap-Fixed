@@ -11,7 +11,8 @@ abstract class TimedPreview implements Preview {
 
     @Override
     public boolean start(Player player) {
-        ArtMap.instance().getScheduler().getTaskHandler(timeout = new Timeout(player.getUniqueId())).runLater(false, 300);
+        ArtMap plugin = ArtMap.instance();
+        plugin.getScheduler().getTaskHandler(timeout = new Timeout(plugin, player.getUniqueId())).runLater(false, 300);
         return true;
     }
 
@@ -23,15 +24,17 @@ abstract class TimedPreview implements Preview {
 
     private static class Timeout extends BukkitRunnable {
 
+        private final ArtMap plugin;
         private final UUID player;
 
-        public Timeout(UUID player) {
+        public Timeout(ArtMap plugin, UUID player) {
+            this.plugin = plugin;
             this.player = player;
         }
 
         @Override
         public void run() {
-            ArtMap.instance().getPreviewManager().endPreview(player);
+            plugin.getPreviewManager().endPreview(player);
         }
     }
 }

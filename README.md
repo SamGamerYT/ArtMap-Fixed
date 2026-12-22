@@ -1,4 +1,4 @@
-# ArtMap-Fixed 3.9.34 - PlugManX lifecycle stability
+# ArtMap-Fixed 3.9.35 - PlugMan lifecycle and stability improvements
 
 Install the appropriate shaded JAR and restart the server. On Minecraft 1.20.2 and newer, ArtMap automatically adjusts the easel seat for painters identified by local Geyser or backend Floodgate. Existing configurations need no edits. Bedrock players can mount and paint without using calibration commands.
 

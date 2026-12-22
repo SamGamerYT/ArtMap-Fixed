@@ -42,11 +42,11 @@ public class SchedulerTest extends PluginTestSupport {
     @DisplayName("SYNC schedules on the main thread with the given delays")
     public void syncVariants() {
         scheduler.SYNC.run(task);
-        verify(bukkit).runTask(ArtMap.instance(), task);
+        verify(bukkit).runTask(eq(ArtMap.instance()), any(Runnable.class));
         scheduler.SYNC.runLater(task, 7);
-        verify(bukkit).runTaskLater(ArtMap.instance(), task, 7L);
+        verify(bukkit).runTaskLater(eq(ArtMap.instance()), any(Runnable.class), eq(7L));
         scheduler.SYNC.runTimer(task, 2, 9);
-        verify(bukkit).runTaskTimer(ArtMap.instance(), task, 2L, 9L);
+        verify(bukkit).runTaskTimer(eq(ArtMap.instance()), any(Runnable.class), eq(2L), eq(9L));
     }
 
     @Test
@@ -88,18 +88,26 @@ public class SchedulerTest extends PluginTestSupport {
         when(Bukkit.getServer().isPrimaryThread()).thenReturn(false);
         scheduler.runSafely(mark);
         org.junit.jupiter.api.Assertions.assertFalse(ran[0], "off the main thread the task is handed to the scheduler");
-        verify(bukkit).runTask(eq(ArtMap.instance()), eq(mark));
+        verify(bukkit).runTask(eq(ArtMap.instance()), any(Runnable.class));
         when(Bukkit.getServer().isPrimaryThread()).thenReturn(true);
     }
 
     @Test
     @DisplayName("a task handler delays its BukkitRunnable on the requested thread")
     public void taskHandlerDelays() {
-        BukkitRunnable runnable = mock(BukkitRunnable.class);
-        Scheduler.TaskHandler handler = scheduler.getTaskHandler(runnable);
-        handler.runLater(false, 300);
-        verify(runnable).runTaskLater(ArtMap.instance(), 300L);
-        handler.runLater(true, 40);
-        verify(runnable).runTaskLaterAsynchronously(ArtMap.instance(), 40L);
+        var syncTask = mock(org.bukkit.scheduler.BukkitTask.class);
+        var asyncTask = mock(org.bukkit.scheduler.BukkitTask.class);
+        when(syncTask.getTaskId()).thenReturn(301);
+        when(asyncTask.getTaskId()).thenReturn(302);
+        when(bukkit.runTaskLater(eq(ArtMap.instance()), any(Runnable.class), eq(300L))).thenReturn(syncTask);
+        when(bukkit.runTaskLaterAsynchronously(eq(ArtMap.instance()), any(Runnable.class), eq(40L))).thenReturn(asyncTask);
+        BukkitRunnable sync = new BukkitRunnable() { public void run() {} };
+        BukkitRunnable async = new BukkitRunnable() { public void run() {} };
+        scheduler.getTaskHandler(sync).runLater(false, 300);
+        scheduler.getTaskHandler(async).runLater(true, 40);
+        org.junit.jupiter.api.Assertions.assertEquals(301, sync.getTaskId());
+        org.junit.jupiter.api.Assertions.assertEquals(302, async.getTaskId());
+        sync.cancel();
+        verify(bukkit).cancelTask(301);
     }
 }

@@ -3,7 +3,6 @@ package me.Fupery.ArtMap.Painting.Brushes;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -32,7 +31,7 @@ public class Dropper extends Brush {
             if (pixel != null) {
                 dye = getPixelAt(pixel[0], pixel[1]).getColour();
                 ArtDye artdye =  ArtMap.instance().getDyePalette().getDye(dye);
-                Bukkit.getScheduler().runTask(ArtMap.instance(), ()->{
+                ArtMap.instance().getScheduler().SYNC.run(()->{
                     this.player.sendMessage(Lang.ITEM_SPONGE_MESSAGE.get() + ": " + artdye.name() + " :: " + artdye.getMaterial().name() + " :: " + dye);
                 });
             }

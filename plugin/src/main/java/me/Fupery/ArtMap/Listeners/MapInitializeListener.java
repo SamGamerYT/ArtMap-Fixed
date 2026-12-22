@@ -6,21 +6,20 @@ import java.util.logging.Level;
 
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.server.MapInitializeEvent;
-import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import me.Fupery.ArtMap.ArtMap;
 import me.Fupery.ArtMap.IO.Database.Map;
 
-public class MapInitializeListener extends BukkitRunnable implements RegisteredListener {
+public class MapInitializeListener implements RegisteredListener, Runnable {
 
     private final Queue<Integer> mapQueue = new LinkedList<>();
-    private boolean scheduled;
+    private BukkitTask task;
 
     private synchronized void createRunner() {
-        if (!scheduled) {
+        if (task == null) {
             ArtMap.instance().getLogger().info("Created Artmap map initialize queue task.");
-            this.runTaskTimer(ArtMap.instance(), 0, 20);
-            scheduled = true;
+            task = ArtMap.instance().getScheduler().SYNC.runTimer(this, 0, 20);
         }
     }
 
@@ -36,8 +35,8 @@ public class MapInitializeListener extends BukkitRunnable implements RegisteredL
     @Override
     public void unregister() {
         MapInitializeEvent.getHandlerList().unregister(this);
-        if (scheduled) cancel();
-        scheduled = false;
+        if (task != null) task.cancel();
+        task = null;
         mapQueue.clear();
     }
 

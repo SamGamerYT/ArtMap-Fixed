@@ -1,16 +1,15 @@
 package me.Fupery.ArtMap.Heads;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.lang.reflect.Type;
-import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.text.MessageFormat;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +19,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-import javax.net.ssl.HttpsURLConnection;
-
+import org.apache.http.client.config.RequestConfig;
+import org.apache.http.client.methods.HttpGet;
+import org.apache.http.impl.client.CloseableHttpClient;
+import org.apache.http.impl.client.HttpClients;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.inventory.ItemStack;
@@ -43,7 +44,9 @@ import me.Fupery.ArtMap.api.Exception.HeadFetchException;
 
 /** Heads handler that caches head textures. Author: wispoffates */
 public class HeadsCache {
-	private static String					API_PROFILE_LINK	= "https://sessionserver.mojang.com/session/minecraft/profile/";
+	private static final URI PROFILE_ENDPOINT = URI.create("https://sessionserver.mojang.com/session/minecraft/profile/");
+	private static final int REQUEST_TIMEOUT_MILLIS = 5_000;
+	private static final int MAX_RESPONSE_BYTES = 64 * 1024;
 
 	private final Map<UUID, TextureData>	textureCache = new ConcurrentHashMap<>();
 	/** Name -> UUID for players never seen on this server; temporary until the DB schema stores names. */
@@ -51,7 +54,10 @@ public class HeadsCache {
 	private final File cacheFile;
 	private final ArtMap plugin;
 	private volatile boolean stopped;
-	private volatile Thread prefetchThread;
+	private Thread prefetchThread;
+	private final URI profileEndpoint;
+	private CloseableHttpClient client;
+	private final Set<HttpGet> requests = new HashSet<>();
 	private final Object prefetch = new Object();
 	private BukkitTask prefetchTask;
 
@@ -61,7 +67,12 @@ public class HeadsCache {
 	}
 
 	public HeadsCache(ArtMap plugin, boolean prefetch) {
+		this(plugin, prefetch, PROFILE_ENDPOINT);
+	}
+
+	HeadsCache(ArtMap plugin, boolean prefetch, URI profileEndpoint) {
 		this.plugin = plugin;
+		this.profileEndpoint = profileEndpoint;
 		//Load the cache file
 		cacheFile = new File(plugin.getDataFolder(),"heads_cache.json");
 		if(cacheFile.exists()) {
@@ -70,8 +81,8 @@ public class HeadsCache {
 
 		textureCache.forEach((uuid, data) -> nameToUUID.put(data.name, uuid));
 		if (prefetch) {
-			prefetchTask = plugin.getServer().getScheduler().runTaskLaterAsynchronously(plugin,
-					this::initHeadCache, plugin.getConfiguration().HEAD_PREFETCH_DELAY);
+			prefetchTask = plugin.getScheduler().ASYNC.runLater(this::initHeadCache,
+					plugin.getConfiguration().HEAD_PREFETCH_DELAY);
 		}
 	}
 
@@ -81,10 +92,13 @@ public class HeadsCache {
 
 	private void initHeadCache() {
 		synchronized (prefetch) {
+			if (stopped) return;
 			prefetchThread = Thread.currentThread();
-			try {
-				if (!stopped) prefetchArtists();
-			} finally {
+		}
+		try {
+			prefetchArtists();
+		} finally {
+			synchronized (prefetch) {
 				prefetchThread = null;
 			}
 		}
@@ -151,15 +165,29 @@ public class HeadsCache {
 		}
 	}
 
-	/** Cancel queued prefetch and wait for an active request to leave the plugin. */
+	/** Cancel network exchanges and wake the tracked prefetch worker. */
 	public void stop() {
-		stopped = true;
-		if (prefetchTask != null) prefetchTask.cancel();
-		Thread thread = prefetchThread;
-		if (thread != null && thread != Thread.currentThread()) thread.interrupt();
+		List<HttpGet> active;
+		CloseableHttpClient closing;
 		synchronized (prefetch) {
-			// Acquire the monitor after the active prefetch has left its work.
+			stopped = true;
+			active = List.copyOf(requests);
+			requests.clear();
+			closing = client;
+			client = null;
+			if (prefetchThread != null && prefetchThread != Thread.currentThread()) {
+				prefetchThread.interrupt();
+			}
 		}
+		for (HttpGet request : active) request.abort();
+		if (closing != null) {
+			try {
+				closing.close();
+			} catch (IOException e) {
+				plugin.getLogger().log(Level.WARNING, "Could not close head texture HTTP client", e);
+			}
+		}
+		if (prefetchTask != null) prefetchTask.cancel();
 	}
 
 	/**
@@ -308,37 +336,53 @@ public class HeadsCache {
 	}
 
 	/* HTTP Methods */
-	private String getContent(String link) throws HeadFetchException {
-		HttpsURLConnection conn = null;
-		try {
-			URL url = new URI(link).toURL();
-			conn = (HttpsURLConnection) url.openConnection();
-			conn.setConnectTimeout(5000);
-			conn.setReadTimeout(5000);
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
-				StringBuilder response = new StringBuilder();
-				String line;
-				while (!stopped && (line = reader.readLine()) != null) response.append(line);
-				return response.toString();
+	private String getContent(URI uri) throws HeadFetchException {
+		HttpGet request = new HttpGet(uri);
+		CloseableHttpClient transport;
+		synchronized (prefetch) {
+			if (stopped) return null;
+			if (client == null) {
+				RequestConfig timeouts = RequestConfig.custom()
+						.setConnectTimeout(REQUEST_TIMEOUT_MILLIS)
+						.setSocketTimeout(REQUEST_TIMEOUT_MILLIS)
+						.setConnectionRequestTimeout(REQUEST_TIMEOUT_MILLIS)
+						.build();
+				client = HttpClients.custom().useSystemProperties().disableAutomaticRetries()
+						.disableRedirectHandling().setDefaultRequestConfig(timeouts).build();
 			}
-		} catch (MalformedURLException | URISyntaxException e) {
-			plugin.getLogger().log(Level.SEVERE, "Failure getting head!", e);
-			throw new HeadFetchException("Failure getting head!",e);
+			transport = client;
+			requests.add(request);
+		}
+
+		long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(REQUEST_TIMEOUT_MILLIS);
+		try (var response = transport.execute(request)) {
+			if (response.getStatusLine().getStatusCode() != 200 || response.getEntity() == null) return null;
+			var body = response.getEntity().getContent();
+			var text = new java.io.ByteArrayOutputStream();
+			byte[] chunk = new byte[4096];
+			while (!stopped && System.nanoTime() < deadline) {
+				int count = body.read(chunk);
+				if (count == -1) return text.toString(StandardCharsets.UTF_8);
+				if (text.size() + count > MAX_RESPONSE_BYTES) break;
+				text.write(chunk, 0, count);
+			}
+			return null;
 		} catch (IOException e) {
-			plugin.getLogger().info("Error retrieving head texture.  Server is likely over API limit temporarily.  The head will be fetched on use later.");
-			throw new HeadFetchException("Error retrieving head texture.  Server is likely over API limit temporarily.  The head will be fetched on use later.",e);
+			if (stopped) return null;
+			throw new HeadFetchException("Could not retrieve head texture", e);
 		} finally {
-			if (conn != null) conn.disconnect();
+			request.abort();
+			synchronized (prefetch) {
+				requests.remove(request);
+			}
 		}
 	}
 
 	private Optional<TextureData> getSkinUrl(UUID uuid) throws HeadFetchException {
 		String id = uuid.toString().replace("-", "");
 		try {
-			String json = getContent(API_PROFILE_LINK + id);
-			if(json == null) {
-				throw new HeadFetchException("Skin texture could not be loaded! invalid uuid!");
-			}
+			String json = getContent(profileEndpoint.resolve(id));
+			if (json == null || stopped) return Optional.empty();
 			JsonObject o = JsonParser.parseString(json).getAsJsonObject();
 			String name = o.get("name").getAsString();
 			JsonArray jArray= o.get("properties").getAsJsonArray();
@@ -349,8 +393,8 @@ public class HeadsCache {
 				return Optional.empty();
 			}
 			return Optional.of(new TextureData(name, jsonBase64, HeadCacheType.PROFILE));
-		} catch ( Throwable e ) {
-			throw new HeadFetchException(API_PROFILE_LINK+id+ " :: Failure parsing skin texture json. You may ignore ths warning.",e);
+		} catch (RuntimeException e) {
+			throw new HeadFetchException(profileEndpoint.resolve(id)+ " :: Failure parsing skin texture json. You may ignore ths warning.",e);
 		}
 	}
 }

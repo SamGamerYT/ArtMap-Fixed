@@ -202,7 +202,7 @@ downloaded server. It requires Python, Node/npm and a compatible Java runtime. I
 dependencies first (`npm.cmd --prefix integration/bot install` on PowerShell), then:
 
 ```powershell
-python integration/run-local.py --server path/to/paper.jar --plugin plugin/target/ArtMap-3.9.34.jar --protocol-lib path/to/ProtocolLib.jar --version 26.1.2 --work-dir .release-work/paper-test
+python integration/run-local.py --server path/to/paper.jar --plugin plugin/target/ArtMap-3.9.35.jar --protocol-lib path/to/ProtocolLib.jar --version 26.1.2 --work-dir .release-work/paper-test
 ```
 
 The work directory must be new. Servers bind localhost. Logs and `results.json` remain there;

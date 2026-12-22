@@ -13,6 +13,7 @@ import os
 import re
 from pathlib import Path
 import shutil
+import socket
 import socketserver
 import threading
 import sqlite3
@@ -22,7 +23,7 @@ import zipfile
 
 
 class HeadRequestProbe(socketserver.ThreadingTCPServer):
-    """Observe the prefetch's HTTPS CONNECT and leave it pending until ArtMap times out."""
+    """Observe the prefetch's HTTPS CONNECT and require ArtMap to close the stalled connection."""
     daemon_threads = True
 
     class Handler(socketserver.StreamRequestHandler):
@@ -30,15 +31,24 @@ class HeadRequestProbe(socketserver.ThreadingTCPServer):
             self.connection.settimeout(8)
             request = self.rfile.readline().split()
             if request[:2] == [b"CONNECT", b"sessionserver.mojang.com:443"]:
+                while header := self.rfile.readline():
+                    if header in (b"\r\n", b"\n"):
+                        break
                 self.server.request_started.set()
-                self.server.release.wait(10)
+                try:
+                    if self.rfile.read(1) == b"":
+                        self.server.disconnected.set()
+                except ConnectionResetError:
+                    self.server.disconnected.set()
+                except socket.timeout:
+                    pass
             else:
                 self.wfile.write(b"HTTP/1.1 503 Test endpoint only\r\nConnection: close\r\n\r\n")
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), self.Handler)
         self.request_started = threading.Event()
-        self.release = threading.Event()
+        self.disconnected = threading.Event()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def check_unload(self, work, plugman):
@@ -54,8 +64,7 @@ class HeadRequestProbe(socketserver.ThreadingTCPServer):
         start = time.monotonic()
         log = plugman("unload", "ArtMap has been unloaded")
         elapsed = time.monotonic() - start
-        self.release.set()
-        if elapsed < 1 or "UnloadLeakDetector" in log:
+        if elapsed >= 2 or not self.disconnected.wait(1) or "UnloadLeakDetector" in log:
             raise RuntimeError(f"Unload did not drain the stalled head request cleanly ({elapsed:.2f}s): {log}")
         with closing(sqlite3.connect(database)) as db, db:
             db.execute("DELETE FROM artworks WHERE id = -1 AND title = ?", ("Head request fixture",))
@@ -76,6 +85,7 @@ def main():
                         help="Run ArtMap-only unload/load stress and one reload using the supplied extra plugin")
     parser.add_argument("--plugman-head-prefetch", action="store_true",
                         help="Also unload during an observed, locally stalled artist head request")
+    parser.add_argument("--plugman-concurrency", action="store_true")
     parser.add_argument("--seed-runtime", action="store_true",
                         help="Copy cached server binaries and libraries beside the supplied server JAR")
     parser.add_argument("--phases", nargs="+", default=["paint-bot", "rotation-packets", "regression", "features"])
@@ -83,8 +93,8 @@ def main():
     parser.add_argument("--port", type=int, default=25565)
     parser.add_argument("--rcon-port", type=int, default=25575)
     args = parser.parse_args()
-    if args.plugman_head_prefetch and not args.plugman_cycles:
-        parser.error("--plugman-head-prefetch requires --plugman-cycles")
+    if (args.plugman_head_prefetch or args.plugman_concurrency) and not args.plugman_cycles:
+        parser.error("PlugMan fixtures require --plugman-cycles")
     with zipfile.ZipFile(args.plugin) as jar:
         metadata = jar.read("plugin.yml").decode("utf-8")
         plugin_version = next(line.split(":", 1)[1].strip().strip("'\"")
@@ -149,7 +159,7 @@ def main():
                 data = (work / "server.log").read_text(encoding="utf-8", errors="replace")
                 if server.poll() is not None:
                     raise RuntimeError("Server exited during startup; see server.log")
-                if 'For help, type "help"' in data or 'For help, type “help”' in data:
+                if 'For help, type "help"' in data or 'For help, type ???help???' in data:
                     if f"Enabling ArtMap v{plugin_version}" not in data or "Disabling ArtMap" in data:
                         raise RuntimeError("ArtMap did not enable; see server.log")
                     if geyser and "Run /geyser help for help!" not in data:
@@ -205,7 +215,11 @@ def main():
                     return counters
 
                 for cycle in range(args.plugman_cycles):
-                    plugman("unload", "ArtMap has been unloaded")
+                    start = time.monotonic()
+                    log = plugman("unload", "ArtMap has been unloaded")
+                    if f"Disabling ArtMap v{plugin_version}" not in log:
+                        raise RuntimeError(f"Unexpected disable version: {log}")
+                    results.setdefault("unload_seconds", []).append(round(time.monotonic() - start, 3))
                     if use_probe:
                         unloaded = sample(f"unloaded-{cycle + 1}")
                         if any(unloaded[key] for key in ("events", "packets", "pending", "running", "recipes")):
@@ -213,6 +227,9 @@ def main():
                         database = work / "plugins/ArtMap/Art.db"
                         with closing(sqlite3.connect(database, timeout=0)) as db:
                             db.execute("BEGIN EXCLUSIVE")
+                            integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+                            if integrity != "ok":
+                                raise RuntimeError(f"SQLite integrity check failed: {integrity}")
                             db.rollback()
                         if os.name == "nt":
                             # SQLite's Windows file handles prevent rename while they are open.
@@ -220,7 +237,9 @@ def main():
                             database.rename(temporary)
                             temporary.rename(database)
                         samples[-1]["sqlite_exclusive_check"] = True
-                    plugman("load", "ArtMap has been loaded and enabled")
+                    log = plugman("load", "ArtMap has been loaded and enabled")
+                    if f"Enabling ArtMap v{plugin_version}" not in log:
+                        raise RuntimeError(f"Unexpected enable version: {log}")
                     if use_probe:
                         for attempt in range(20):
                             loaded = sample(f"loaded-{cycle + 1}")
@@ -251,8 +270,49 @@ def main():
                     if final["seen"] < args.plugman_cycles + 2:
                         raise RuntimeError(f"Unexpected number of observed ArtMap loaders: {final}")
                     check_collectability("after-idle-gc")
+                if args.plugman_concurrency:
+                    if not use_probe:
+                        raise RuntimeError("Concurrency fixtures require ArtMapLifecycleProbe.jar")
+                    start = time.monotonic()
+                    log = console("artmaplifecyclesample handoff", "ARTMAP_HANDOFF")
+                    if ("ARTMAP_HANDOFF returnedNull=true executed=false" not in log
+                            or "ArtMap has been unloaded" not in log or "UnloadLeakDetector" in log):
+                        raise RuntimeError(f"Concurrent synchronous handoff failed: {log}")
+                    results["handoff_unload_seconds"] = round(time.monotonic() - start, 3)
+                    plugman("load", "ArtMap has been loaded and enabled")
+                    database = work / "plugins/ArtMap/Art.db"
+                    unlocked = threading.Event()
+
+                    def hold_database():
+                        with closing(sqlite3.connect(database)) as db:
+                            db.execute("BEGIN EXCLUSIVE")
+                            unlocked.set()
+                            time.sleep(1.5)
+                            db.rollback()
+
+                    holder = threading.Thread(target=hold_database, daemon=True)
+                    holder.start()
+                    if not unlocked.wait(3):
+                        raise RuntimeError("Could not obtain the fixture database lock")
+                    console("artmaplifecyclesample database", "ARTMAP_DATABASE_BUSY")
+                    start = time.monotonic()
+                    plugman("unload", "ArtMap has been unloaded")
+                    results["database_unload_seconds"] = round(time.monotonic() - start, 3)
+                    holder.join(2)
+                    log = (work / "server.log").read_text(encoding="utf-8", errors="replace")
+                    if "ARTMAP_DATABASE_FINISHED" not in log:
+                        raise RuntimeError("The in-flight database operation did not finish")
+                    with closing(sqlite3.connect(database, timeout=0)) as db:
+                        db.execute("BEGIN EXCLUSIVE")
+                        if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                            raise RuntimeError("Database failed integrity check after worker drained")
+                        db.rollback()
+                    plugman("load", "ArtMap has been loaded and enabled")
+                    check_collectability("after-concurrency-gc")
                 if probe:
                     results["head_unload_seconds"] = probe.check_unload(work, plugman)
+                    if use_probe:
+                        check_collectability("after-head-gc")
             if not args.smoke_only:
                 env = {**os.environ, "MC_HOST": "127.0.0.1", "MC_VERSION": args.client_version or args.version,
                        "MC_PORT": str(args.port), "RCON_PORT": str(args.rcon_port), "RCON_PASSWORD": "artmap-e2e"}
@@ -321,7 +381,6 @@ def main():
                     server.terminate()
                     server.wait(timeout=15)
             if probe:
-                probe.release.set()
                 probe.shutdown()
                 probe.server_close()
             results["server_exit"] = server.returncode

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -137,13 +138,16 @@ public class ThinListenersTest extends PluginTestSupport {
     @Test
     @DisplayName("initialised maps queue once each, and the tick restores those that are artworks")
     public void mapInitialiseQueuesAndRestores() throws Exception {
+        var scheduler = ArtMap.instance().getScheduler();
+        when(scheduler.SYNC.runTimer(any(Runnable.class), eq(0), eq(20)))
+                .thenReturn(mock(org.bukkit.scheduler.BukkitTask.class));
         MapInitializeListener listener = new MapInitializeListener();
         listener.onMapInitialize(mapInit(1));
         listener.onMapInitialize(mapInit(1));
         listener.onMapInitialize(mapInit(2));
         listener.onMapInitialize(mapInit(3));
         assertEquals(3, mapQueue(listener).size(), "duplicates are dropped");
-        verify(mocks.getMockServer().getScheduler()).runTaskTimer(any(), any(Runnable.class), org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.anyLong());
+        verify(scheduler.SYNC).runTimer(eq(listener), eq(0), eq(20));
 
         when(database.containsArtwork(1)).thenReturn(true);
         when(database.containsArtwork(2)).thenReturn(false);

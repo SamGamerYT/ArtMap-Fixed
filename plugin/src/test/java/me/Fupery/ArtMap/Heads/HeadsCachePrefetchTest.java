@@ -41,6 +41,20 @@ public class HeadsCachePrefetchTest extends PluginTestSupport {
     private Database database;
     private IHeadsRetriever retriever;
 
+    private me.Fupery.ArtMap.Utils.Scheduler originalScheduler;
+
+    @org.junit.jupiter.api.BeforeEach
+    void useTrackedScheduler() {
+        ArtMap owner = ArtMap.instance();
+        originalScheduler = owner.getScheduler();
+        when(owner.getScheduler()).thenReturn(new me.Fupery.ArtMap.Utils.Scheduler(owner));
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void restoreScheduler() {
+        when(ArtMap.instance().getScheduler()).thenReturn(originalScheduler);
+    }
+
     @BeforeAll
     public static void setup() throws Exception {
         bootstrap();

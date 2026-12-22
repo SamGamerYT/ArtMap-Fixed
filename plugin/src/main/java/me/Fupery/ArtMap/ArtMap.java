@@ -51,7 +51,7 @@ import me.Fupery.ArtMap.api.Utils.VersionHandler;
 
 public class ArtMap extends JavaPlugin implements IArtMap {
 
-	private static ArtMap pluginInstance = null;
+	private static volatile ArtMap pluginInstance = null;
 	private MenuHandler menuHandler;
 	private ArtistHandler artistHandler;
 	private VersionHandler bukkitVersion;
@@ -78,7 +78,8 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 	private boolean dbUpgradeNeeded;
 
 	public static ArtMap instance() {
-		return pluginInstance;
+		ArtMap owner = Scheduler.workerOwner();
+		return owner == null ? pluginInstance : owner;
 	}
 
 	/**
@@ -217,6 +218,9 @@ public class ArtMap extends JavaPlugin implements IArtMap {
 	@Override
 	public void onDisable() {
 		try {
+			closeSafely("task admission", () -> {
+				if (scheduler != null) scheduler.beginShutdown();
+			});
 			closeSafely("head prefetch", () -> {
 				if (headsCache != null) headsCache.stop();
 			});
